@@ -93,7 +93,7 @@ export function SubtitlePanel({ session, itemId, tracks, selected, offset, onSel
   if (view === "results") {
     return (
       <Drawer title="Subtitles found" onClose={onClose} onBack={() => setView("language")}>
-        {message && <p class="secondary drawer-note">{message}</p>}
+        {!!message && <p class="secondary drawer-note">{message}</p>}
         {!found && !message && <p class="secondary drawer-note">Searching…</p>}
         <div class="drawer-list" data-scroll="y" data-focus-group>
           {(found ?? []).map((result) => (

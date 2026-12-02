@@ -229,7 +229,7 @@ export function Detail({ id }: { id: string }) {
         <ItemShelf title="More like this" items={alike.data} shape="poster" onOpen={open} />
       </div>
       {/* Outside the scrolling page, so moving through the drawer never scrolls what is under it. */}
-      {saveNote && (
+      {!!saveNote && (
         <p class="offline mono" role="status">
           {saveNote}
         </p>

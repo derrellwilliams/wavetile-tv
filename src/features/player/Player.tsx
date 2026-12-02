@@ -681,7 +681,7 @@ export function Player({ id, resume, subtitle: chosen, onClose, onNext }: Props)
         />
       )}
       <SubtitleView lines={lines} style={subtitleStyle.value} lifted={osd || paused} />
-      {(waiting || note) && !error && <div class="player-wait mono secondary">{note || "Loading"}</div>}
+      {(waiting || !!note) && !error && <div class="player-wait mono secondary">{note || "Loading"}</div>}
 
       <div class="player-top" hidden={!(osd || paused) || !!error}>
         {input.touch && (
@@ -692,7 +692,7 @@ export function Player({ id, resume, subtitle: chosen, onClose, onNext }: Props)
           </div>
         )}
         <h1 class="section">{title}</h1>
-        {subtitle && <p class="secondary">{subtitle}</p>}
+        {!!subtitle && <p class="secondary">{subtitle}</p>}
         {stats && info && <p class="mono secondary">{info.join("  ·  ")}</p>}
       </div>
 
@@ -741,7 +741,7 @@ export function Player({ id, resume, subtitle: chosen, onClose, onNext }: Props)
         </div>
         <div class="row player-times mono">
           <span>{clock(shown)}</span>
-          {chapterName && <span class="secondary player-chapter">{chapterName}</span>}
+          {!!chapterName && <span class="secondary player-chapter">{chapterName}</span>}
           <span class="secondary">-{clock(Math.max(0, total - shown))}</span>
         </div>
         <div class="row player-buttons" data-focus-group>
@@ -761,7 +761,7 @@ export function Player({ id, resume, subtitle: chosen, onClose, onNext }: Props)
               Next episode
             </Button>
           )}
-          {ends && <span class="player-ends mono">{ends}</span>}
+          {!!ends && <span class="player-ends mono">{ends}</span>}
         </div>
       </div>
 
@@ -791,7 +791,7 @@ export function Player({ id, resume, subtitle: chosen, onClose, onNext }: Props)
         </div>
       )}
 
-      {error && (
+      {!!error && (
         <div class="player-error">
           <h2 class="section">Can't play this</h2>
           <p class="secondary">{error}</p>
