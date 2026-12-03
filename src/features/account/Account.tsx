@@ -89,7 +89,7 @@ export function Account({ session, onSetupCheck, onSignOut }: Props) {
           </dd>
         )}
       </dl>
-      {missing && (
+      {!!missing && (
         <p class="notice secondary">
           <Icon name="warning" />
           {missing}

@@ -44,7 +44,7 @@ export function SubtitleStyle({ onClose, picture }: { onClose: () => void; pictu
         </div>
       </div>
       <div class="sub-stage">
-        {src && <img class="art sub-stage-art" src={src} alt="" decoding="async" onLoad={(event) => event.currentTarget.classList.add("is-loaded")} />}
+        {!!src && <img class="art sub-stage-art" src={src} alt="" decoding="async" onLoad={(event) => event.currentTarget.classList.add("is-loaded")} />}
         <div class="sub-stage-inner">
           <SubtitleView lines={SAMPLE} style={style} />
         </div>

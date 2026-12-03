@@ -9,6 +9,7 @@ import { pickerLabel, type SubTrack } from "../../subtitles/tracks";
 import { refreshAll, useResource } from "../../data/resource";
 import { Card } from "../browse/Card";
 import { Hero } from "../browse/Hero";
+import { useItemMenu } from "../browse/ItemMenu";
 import { ItemShelf, Shelf } from "../browse/Shelf";
 import { Unreachable } from "../browse/Status";
 import { averages, wantAverage } from "../../letterboxd/average";
@@ -66,6 +67,8 @@ export function Detail({ id }: { id: string }) {
 
   // Shown at once, then confirmed by the server (and put back if it refuses).
   const [local, setLocal] = useState<Partial<Record<Mark, boolean>>>({});
+  // Hold OK on an episode or a film in a shelf to mark it watched or a favorite.
+  const menu = useItemMenu();
   useEnter(screen, !!item || main.failed);
 
   if (!item) return <div ref={screen} class="detail">{main.failed && <Unreachable />}</div>;
@@ -157,7 +160,7 @@ export function Detail({ id }: { id: string }) {
               {item.progress ? "Resume" : "Play"}
             </Button>
           )}
-          {playable && item.progress && (
+          {playable && !!item.progress && (
             <Button icon="arrow-counter-clockwise" iconOnly onPress={() => play(id, false, choice ?? undefined)}>
               Start over
             </Button>
@@ -191,7 +194,7 @@ export function Detail({ id }: { id: string }) {
               {isKidsShow(item, overrides.value) ? "On the Kids tab" : "Show on the Kids tab"}
             </Button>
           )}
-          {seriesId && (
+          {!!seriesId && (
             <Button icon="television-simple" iconOnly onPress={() => openItem({ id: seriesId })}>
               Go to show
             </Button>
@@ -208,10 +211,10 @@ export function Detail({ id }: { id: string }) {
           </Shelf>
         )}
         {type === "Series" && (
-          <ItemShelf title={season?.name ?? "Episodes"} items={episodeList.data} shape="thumb" onOpen={open} ownTitle />
+          <ItemShelf title={season?.name ?? "Episodes"} items={episodeList.data} shape="thumb" onOpen={open} onHold={menu.ask} ownTitle />
         )}
-        <ItemShelf title="In this collection" items={held.data} shape="poster" onOpen={open} />
-        <ItemShelf title="Movies and shows" items={credits.data} shape="poster" onOpen={open} />
+        <ItemShelf title="In this collection" items={held.data} shape="poster" onOpen={open} onHold={menu.ask} />
+        <ItemShelf title="Movies and shows" items={credits.data} shape="poster" onOpen={open} onHold={menu.ask} />
         {item.people && (
           <Shelf title="Cast and crew">
             {item.people.map((person) => (
@@ -226,9 +229,10 @@ export function Detail({ id }: { id: string }) {
             ))}
           </Shelf>
         )}
-        <ItemShelf title="More like this" items={alike.data} shape="poster" onOpen={open} />
+        <ItemShelf title="More like this" items={alike.data} shape="poster" onOpen={open} onHold={menu.ask} />
       </div>
       {/* Outside the scrolling page, so moving through the drawer never scrolls what is under it. */}
+      {menu.menu}
       {!!saveNote && (
         <p class="offline mono" role="status">
           {saveNote}

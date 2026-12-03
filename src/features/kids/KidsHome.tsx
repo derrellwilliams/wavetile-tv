@@ -51,7 +51,7 @@ export function KidsHome() {
   const intro = (
     <>
       {spotlight && (
-        <Hero item={spotlight} kicker={kicker}>
+        <Hero item={spotlight} kicker={kicker} onHold={() => menu.ask(spotlight, spotlight === resuming)}>
           {playable && (
             <Button
               icon="play"
@@ -62,7 +62,7 @@ export function KidsHome() {
               {spotlight.progress ? "Resume" : "Play"}
             </Button>
           )}
-          <Button icon="arrow-right" onPress={() => openItem(spotlight)} autoFocus={!playable}>
+          <Button icon="arrow-right" onPress={() => openItem(spotlight)} onHold={() => menu.ask(spotlight, spotlight === resuming)} autoFocus={!playable}>
             Details
           </Button>
         </Hero>

@@ -69,3 +69,22 @@ export function useHold(onHold: (() => void) | undefined, onPress: () => void): 
     },
   };
 }
+
+/// Press-and-hold on a picture that isn't itself focusable (the spotlight's backdrop): only a
+/// pointer or finger holds, and a press that starts on a button inside it is left to the button.
+export function usePictureHold(onHold: (() => void) | undefined): JSX.IntrinsicElements["header"] {
+  const press = useHold(onHold, () => {});
+  if (!onHold) return {};
+  const { onPointerDown, onPointerMove, onPointerUp, onPointerLeave, onPointerCancel, onContextMenu } = press as JSX.IntrinsicElements["header"];
+  return {
+    onPointerDown(event) {
+      if (event.target instanceof Element && event.target.closest("[data-focusable]")) return;
+      onPointerDown?.call(event.currentTarget, event);
+    },
+    onPointerMove,
+    onPointerUp,
+    onPointerLeave,
+    onPointerCancel,
+    onContextMenu,
+  };
+}

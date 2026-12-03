@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { artSrc, facts, type Item } from "../../api/items";
 import { Icon } from "../../design/components/Icon";
 import { token } from "../../design/tokens";
+import { usePictureHold } from "../../nav/hold";
 import { endsLabel, useNow } from "../../player/ends";
 import type { SeenMark } from "../../letterboxd/marks";
 
@@ -16,11 +17,14 @@ interface Props {
   /// Letterboxd's average, shown beside the rating.
   average?: number | null;
   children?: ComponentChildren;
+  /// A finger or pointer held on the picture (not on a button) calls this: the spotlight's menu.
+  onHold?: () => void;
 }
 
 /// Backdrop, logo (or the title in type), facts, description and a row of buttons: Home's
 /// spotlight and the head of every detail page.
-export function Hero({ item, full, kicker, seen, average, children }: Props) {
+export function Hero({ item, full, kicker, seen, average, children, onHold }: Props) {
+  const hold = usePictureHold(onHold);
   const backdrop = artSrc(item.backdrop, token("--backdrop-w"), token("--backdrop-h"), false);
   const logo = artSrc(item.logo, token("--logo-w"), token("--logo-h"), false);
   const line = facts(item, average);
@@ -33,7 +37,7 @@ export function Hero({ item, full, kicker, seen, average, children }: Props) {
   const heading = item.type === "Episode" ? (item.seriesName ?? item.name) : item.name;
 
   return (
-    <header class="hero" data-scroll-anchor>
+    <header class={onHold ? "hero is-holdable" : "hero"} data-scroll-anchor {...hold}>
       {backdrop && (
         <img
           key={backdrop}
@@ -45,7 +49,7 @@ export function Hero({ item, full, kicker, seen, average, children }: Props) {
         />
       )}
       <div class="hero-body">
-        {kicker && <p class="secondary">{kicker}</p>}
+        {!!kicker && <p class="secondary">{kicker}</p>}
         {logo ? <img key={logo} class="hero-logo" src={logo} alt={heading} /> : <h1 class="display">{heading}</h1>}
         {heading !== item.name && <p class="section">{item.name}</p>}
         {line.length > 0 && <p class="mono secondary">{line.join("  ·  ")}</p>}
@@ -60,7 +64,7 @@ export function Hero({ item, full, kicker, seen, average, children }: Props) {
           </p>
         )}
         {full && item.genres.length > 0 && <p class="secondary">{item.genres.slice(0, 4).join(", ")}</p>}
-        {item.overview && <p class={full ? "hero-overview" : "hero-overview is-short"}>{item.overview}</p>}
+        {!!item.overview && <p class={full ? "hero-overview" : "hero-overview is-short"}>{item.overview}</p>}
         {children && (
           <div class="row hero-actions" data-focus-group>
             {children}

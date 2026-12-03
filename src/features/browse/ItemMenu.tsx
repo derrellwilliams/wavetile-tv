@@ -4,20 +4,45 @@ import { clearProgress, item as fetchItem, setFavorite, setPlayed } from "../../
 import { session } from "../../api/session";
 import { Menu, type Option } from "../../design/components/Menu";
 import { refreshAll, useResource } from "../../data/resource";
+import { setWatchedHere, watchedHere } from "../../letterboxd/watchedHere";
 import { dismiss, undismiss } from "./dismissed";
 
 async function removeFromContinue(item: Item, played = false): Promise<void> {
   const current = session.value;
   if (!current) return;
   dismiss(item.id);
+  // A movie counts as watched at once, even while Letterboxd decides what is watched.
+  const movie = played && item.type === "Movie";
+  if (movie) setWatchedHere(item.id, true);
   try {
     if (played) await setPlayed(current, item.id, true);
     else await clearProgress(current, item.id);
     refreshAll();
   } catch {
     undismiss(item.id);
+    if (movie) setWatchedHere(item.id, false);
   }
 }
+
+/// Marks it watched or not. A show or season marks every episode in it.
+async function markWatched(item: Item, on: boolean): Promise<void> {
+  if (on) return removeFromContinue(item, true);
+  const current = session.value;
+  if (!current) return;
+  const here = watchedHere.value.has(item.id);
+  setWatchedHere(item.id, false);
+  try {
+    await setPlayed(current, item.id, false);
+    refreshAll();
+  } catch {
+    if (here) setWatchedHere(item.id, true);
+  }
+}
+
+/// Whether the menu offers "Mark as unwatched" rather than "Mark as watched".
+const isWatched = (item: Item) => item.played || (item.type === "Movie" && watchedHere.value.has(item.id));
+
+const WATCHABLE: ReadonlySet<Item["type"]> = new Set(["Movie", "Episode", "Season", "Series"]);
 
 async function toggleFavorite(id: string, on: boolean): Promise<void> {
   const current = session.value;
@@ -30,9 +55,10 @@ async function toggleFavorite(id: string, on: boolean): Promise<void> {
   }
 }
 
-/// Hold OK on a card or the spotlight: `ask(item)` opens a drawer to add or remove it from
-/// Favorites or mark a movie/episode played. Something in Continue Watching (`ask(item, true)`)
-/// can also be removed without marking it watched. An episode's favorite is its
+/// Hold OK on a card or the spotlight (or a finger on the spotlight's picture): `ask(item)` opens
+/// a drawer to add or remove it from Favorites or mark it watched or unwatched (a show or season:
+/// every episode). Something in Continue Watching (`ask(item, true)`) can also be removed without
+/// marking it watched. An episode's favorite is its
 /// show. Render `menu` outside any scrolling container.
 export function useItemMenu() {
   const [asking, setAsking] = useState<{ item: Item; continuing: boolean } | null>(null);
@@ -49,7 +75,7 @@ export function useItemMenu() {
       const name = item.seriesName ?? item.name;
       options.push({ id: "favorite", label: target.favorite ? `Remove ${name} from Favorites` : `Add ${name} to Favorites` });
     }
-    if (item.type === "Movie" || item.type === "Episode") options.push({ id: "played", label: "Mark as played" });
+    if (WATCHABLE.has(item.type)) options.push({ id: "played", label: isWatched(item) ? "Mark as unwatched" : "Mark as watched" });
     if (asking.continuing) options.push({ id: "continue", label: "Remove from Continue Watching" });
     // Wait for the show's own state before opening, so the drawer never opens empty.
     if (options.length)
@@ -59,7 +85,7 @@ export function useItemMenu() {
           options={options}
           value=""
           onPick={(id) => {
-            if (id === "played") void removeFromContinue(item, true);
+            if (id === "played") void markWatched(item, !isWatched(item));
             else if (id === "continue") void removeFromContinue(item);
             else if (target) void toggleFavorite(target.id, !target.favorite);
           }}

@@ -4,16 +4,34 @@ import { entries, type Entry } from "./feed";
 import type { Seen } from "./log";
 import { matchLibrary } from "./match";
 import { watchLog } from "./store";
+import { watchedHere } from "./watchedHere";
 
 const NONE = new Map();
 
-/// What the Letterboxd history says about each movie in `library`, by item id. Empty until an
-/// export has been loaded. Matching 600 films takes a few milliseconds, so it runs when either
-/// side changes.
+/// What the Letterboxd history says about each movie in `library`, by item id, plus the movies
+/// marked watched in this app. Empty until an export has been loaded. Matching 600 films takes a
+/// few milliseconds, so it runs when either side changes.
 export function useMarks(library: readonly Item[] | undefined) {
   const log = watchLog.value;
   const recent = entries.value;
-  return useMemo(() => (library && (log.length || recent.length) ? withFeed(matchLibrary(log, library as Item[]).byItem, library, recent) : NONE), [library, log, recent]);
+  const here = watchedHere.value;
+  return useMemo(
+    () => (library && (log.length || recent.length) ? withHere(withFeed(matchLibrary(log, library as Item[]).byItem, library, recent), library, here) : NONE),
+    [library, log, recent, here],
+  );
+}
+
+/// Movies marked watched in this app count as watched, whatever the log says.
+export function withHere(base: Map<string, Seen>, library: readonly Item[], here: ReadonlySet<string>): Map<string, Seen> {
+  if (!here.size) return base;
+  let out = base;
+  for (const movie of library) {
+    if (!here.has(movie.id) || base.get(movie.id)?.watched) continue;
+    if (out === base) out = new Map(base);
+    const before = base.get(movie.id);
+    out.set(movie.id, before ? { ...before, watched: true } : { name: movie.name, year: movie.year ?? 0, uri: "", watched: true, rewatches: 0, watchlist: false });
+  }
+  return out;
 }
 
 /// The export's matches, with the recent feed laid over them. Feed entries match by TMDB ID, so

@@ -86,7 +86,12 @@ export function Home() {
     <>
       <div ref={screen} class="screen has-hero" data-scroll="y">
         {spotlight && (
-          <Hero item={spotlight} kicker={kicker} average={spotlight.tmdb ? known.get(spotlight.tmdb)?.rating : undefined}>
+          <Hero
+            item={spotlight}
+            kicker={kicker}
+            average={spotlight.tmdb ? known.get(spotlight.tmdb)?.rating : undefined}
+            onHold={() => menu.ask(spotlight, spotlight === resuming)}
+          >
             {(spotlight.type === "Movie" || spotlight.type === "Episode") && (
               <Button
                 icon="play"
@@ -101,6 +106,7 @@ export function Home() {
               icon="info"
               iconOnly
               onPress={() => openItem(spotlight)}
+              onHold={() => menu.ask(spotlight, spotlight === resuming)}
               autoFocus={spotlight.type !== "Movie" && spotlight.type !== "Episode"}
             >
               Details

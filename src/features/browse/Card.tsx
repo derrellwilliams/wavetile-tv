@@ -40,7 +40,7 @@ export function Card({ shape, art, title, detail, onPress, onHold, progress, pla
     >
       <span class="card-art">
         <span class="card-missing">{title}</span>
-        {src && (
+        {!!src && (
           <img
             class="art"
             src={src}

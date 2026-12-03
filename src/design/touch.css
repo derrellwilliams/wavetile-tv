@@ -139,3 +139,9 @@ html[data-platform="android"] .segments .button[aria-pressed="true"] {
 html[data-platform="android"] .segments .button:active:not([aria-disabled="true"]) {
   background: var(--tint-pressed);
 }
+/* The spotlight's picture takes a long press (its menu): no text selection or image callout. */
+html[data-platform="android"] .hero.is-holdable {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
