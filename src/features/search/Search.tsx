@@ -6,6 +6,8 @@ import { TextField } from "../../design/components/TextField";
 import { useResource } from "../../data/resource";
 import { Card } from "../browse/Card";
 import { useItemMenu } from "../browse/ItemMenu";
+import { useLibraryMarks } from "../browse/watched";
+import { withWatched } from "../library/arrange";
 import { ItemShelf, Shelf } from "../browse/Shelf";
 import { Status, Unreachable } from "../browse/Status";
 import { useEnter } from "../shell/enter";
@@ -24,6 +26,7 @@ export function Search() {
   const [term, setTerm] = useState(typed.value.trim());
   useEnter(screen, true);
   const menu = useItemMenu();
+  const marks = useLibraryMarks();
 
   useEffect(() => {
     const timer = setTimeout(() => setTerm(typed.value.trim()), PAUSE_MS);
@@ -47,7 +50,7 @@ export function Search() {
 
         {found && (
           <>
-            <ItemShelf title="Movies" items={found.movies} shape="poster" onOpen={openItem} onHold={menu.ask} />
+            <ItemShelf title="Movies" items={withWatched(found.movies, marks)} shape="poster" onOpen={openItem} onHold={menu.ask} />
             <ItemShelf title="Shows" items={found.shows} shape="poster" onOpen={openItem} onHold={menu.ask} />
             <ItemShelf title="Episodes" items={found.episodes} shape="thumb" onOpen={openItem} onHold={menu.ask} />
             {found.people.length > 0 && (

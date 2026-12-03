@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Item } from "../../api/items";
-import { arrange, decadesOf, DEFAULT_VIEW, isFiltered, MOVIE_VIEW, readView } from "./arrange";
+import { arrange, decadesOf, DEFAULT_VIEW, isFiltered, MOVIE_VIEW, readView, withWatched } from "./arrange";
 
 function movie(name: string, more: Partial<Item> = {}): Item {
   return { id: name, type: "Movie", name, sortName: name.toLowerCase(), genres: [], played: false, favorite: false, ...more };
@@ -101,5 +101,24 @@ describe("readView", () => {
 
   it("carries over the old Unwatched and Favorites switches", () => {
     expect(readView(JSON.stringify({ sort: "year", unwatched: true, favorites: true }))).toEqual({ ...DEFAULT_VIEW, sort: "year", seen: "unwatched", only: "favorites" });
+  });
+});
+
+describe("withWatched", () => {
+  const logged = (watched: boolean) => ({ name: "", year: 0, uri: "", watched, rewatches: 0, watchlist: false });
+
+  it("checks off movies by the log and leaves shows to Jellyfin", () => {
+    const show = { ...movie("Show", { played: true }), type: "Series" as const };
+    const items = [movie("Seen"), movie("Played", { played: true }), show];
+    const out = withWatched(items, new Map([["Seen", logged(true)]]));
+    expect(out.map((item) => item.played)).toEqual([true, false, true]);
+    expect(out[2]).toBe(show);
+  });
+
+  it("returns the same list when nothing changes or no log is loaded", () => {
+    const items = [movie("Played", { played: true })];
+    expect(withWatched(items, new Map())).toBe(items);
+    expect(withWatched(items, new Map([["Played", logged(true)]]))).toBe(items);
+    expect(withWatched(undefined, new Map([["x", logged(true)]]))).toBeUndefined();
   });
 });

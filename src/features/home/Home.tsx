@@ -14,6 +14,7 @@ import { Status, Unreachable } from "../browse/Status";
 import { isKidsShow, looksKids, useKids } from "../kids/kids";
 import { useEnter } from "../shell/enter";
 import { openItem, play } from "../shell/route";
+import { withWatched } from "../library/arrange";
 import { recentlyAdded, unwatchedMovies } from "./shelves";
 import { topUnwatched } from "./spotlight";
 
@@ -39,7 +40,8 @@ export function Home() {
   const menu = useItemMenu();
   const continuing = withoutDismissed(kids.without(watching.data));
   const upNext = kids.without(next.data);
-  const favorite = kids.without(loved.data);
+  // Cards check off what Letterboxd says was watched, not only what Jellyfin played.
+  const favorite = withWatched(kids.without(loved.data), marks);
   const unseen = useMemo(() => unwatchedMovies(library.data, marks, known), [library.data, marks, known]);
   const added = useMemo(
     () =>
@@ -49,6 +51,8 @@ export function Home() {
       ),
     [library.data, kids.shows, kids.choices],
   );
+
+  const addedShown = useMemo(() => withWatched(added, marks), [added, marks]);
 
   // Something to continue wins; a kids' movie in progress doesn't count. While the kids' list is
   // still loading, the spotlight waits rather than flashing the wrong thing.
@@ -115,7 +119,7 @@ export function Home() {
         )}
         <ItemShelf title="New to You" items={unseen} shape="poster" onOpen={openItem} onHold={menu.ask} />
         <ItemShelf title="Up Next" items={upNext} shape="thumb" onOpen={openItem} onHold={menu.ask} />
-        <ItemShelf title="Recently Added" items={added} shape="poster" onOpen={openItem} onHold={menu.ask} />
+        <ItemShelf title="Recently Added" items={addedShown} shape="poster" onOpen={openItem} onHold={menu.ask} />
         <ItemShelf title="Favorites" items={favorite} shape="poster" onOpen={openItem} onHold={menu.ask} />
         {settled && empty && (all.every((shelf) => shelf.failed) ? <Unreachable /> : <Status title="Nothing in the library yet" />)}
       </div>

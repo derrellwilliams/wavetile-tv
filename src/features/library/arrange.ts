@@ -69,6 +69,19 @@ export function watched(item: Item, marks: Marks): boolean {
   return marks.size > 0 && item.type === "Movie" ? !!marks.get(item.id)?.watched : item.played;
 }
 
+/// The same items with each movie's `played` set to its watched state, so cards show the check
+/// Letterboxd would. The list itself when nothing changes (or no log is loaded).
+export function withWatched<T extends readonly Item[] | undefined>(items: T, marks: Marks): T {
+  if (!items || !marks.size) return items;
+  let changed = false;
+  const out = items.map((item) => {
+    if (item.type !== "Movie" || item.played === watched(item, marks)) return item;
+    changed = true;
+    return { ...item, played: !item.played };
+  });
+  return (changed ? out : items) as T;
+}
+
 /// The items to show, in order. Items missing the value being sorted on go last; ties go by name.
 export function arrange(items: readonly Item[], view: View, marks: Marks = new Map(), averages: Averages = () => undefined): Item[] {
   const shown = items.filter(

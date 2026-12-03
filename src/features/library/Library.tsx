@@ -15,7 +15,7 @@ import { useMarks } from "../../letterboxd/marks";
 import { useItemMenu } from "../browse/ItemMenu";
 import { isKidsShow, overrides } from "../kids/kids";
 import { Segments, type Segment } from "../../design/components/Segments";
-import { arrange, decadesOf, DEFAULT_VIEW, isFiltered, MOVIE_VIEW, readView, SORTS, watched, type Only, type Seen, type SortKey, type View } from "./arrange";
+import { arrange, decadesOf, DEFAULT_VIEW, isFiltered, MOVIE_VIEW, readView, SORTS, withWatched, type Only, type Seen, type SortKey, type View } from "./arrange";
 
 /// Kids is the shows the Kids tab holds; Series is the rest, so a show is on one tab only.
 type Kind = "Movie" | "Series" | "Kids";
@@ -63,9 +63,11 @@ export function Library({ type, intro, hero, after }: { type: Kind; intro?: Comp
   const byAverage = view.sort === "average" ? known : null;
   const shown = useMemo(
     () =>
-      arrange(all ?? [], view, marks, (item) => (item.tmdb ? known.get(item.tmdb)?.rating ?? undefined : undefined))
-        // Movies show Letterboxd's watched state, not Jellyfin's, once a log is loaded.
-        .map((item) => (item.type === "Movie" && logged && item.played !== watched(item, marks) ? { ...item, played: watched(item, marks) } : item)),
+      // Movies show Letterboxd's watched state, not Jellyfin's, once a log is loaded.
+      withWatched(
+        arrange(all ?? [], view, marks, (item) => (item.tmdb ? known.get(item.tmdb)?.rating ?? undefined : undefined)),
+        marks,
+      ),
     [all, view, marks, byAverage, logged],
   );
   const decades = useMemo(() => decadesOf(all ?? []), [all]);

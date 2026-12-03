@@ -5,7 +5,9 @@ import { session } from "../../api/session";
 import { Menu, type Option } from "../../design/components/Menu";
 import { refreshAll, useResource } from "../../data/resource";
 import { setWatchedHere, watchedHere } from "../../letterboxd/watchedHere";
+import { watched, type Marks } from "../library/arrange";
 import { dismiss, undismiss } from "./dismissed";
+import { useLibraryMarks } from "./watched";
 
 async function removeFromContinue(item: Item, played = false): Promise<void> {
   const current = session.value;
@@ -39,8 +41,13 @@ async function markWatched(item: Item, on: boolean): Promise<void> {
   }
 }
 
-/// Whether the menu offers "Mark as unwatched" rather than "Mark as watched".
-const isWatched = (item: Item) => item.played || (item.type === "Movie" && watchedHere.value.has(item.id));
+/// Whether it counts as watched: by the Letterboxd log (and this app's own list) for a movie once
+/// a log is loaded, else by Jellyfin.
+const isWatched = (item: Item, marks: Marks) =>
+  item.type === "Movie" && marks.size > 0 ? watched(item, marks) : item.played || (item.type === "Movie" && watchedHere.value.has(item.id));
+
+/// A movie Letterboxd says was watched can't be unwatched here: the log decides, as on its page.
+const lockedByLog = (item: Item, marks: Marks) => item.type === "Movie" && !!marks.get(item.id)?.watched && !watchedHere.value.has(item.id);
 
 const WATCHABLE: ReadonlySet<Item["type"]> = new Set(["Movie", "Episode", "Season", "Series"]);
 
@@ -66,6 +73,7 @@ export function useItemMenu() {
   // Favorites are kept for the show, so an episode needs its show's own state.
   const seriesId = item?.type === "Episode" ? item.seriesId : undefined;
   const series = useResource(seriesId ? `item:${seriesId}` : null, (current) => fetchItem(current, seriesId!));
+  const marks = useLibraryMarks();
 
   let menu = null;
   if (asking && item) {
@@ -75,7 +83,9 @@ export function useItemMenu() {
       const name = item.seriesName ?? item.name;
       options.push({ id: "favorite", label: target.favorite ? `Remove ${name} from Favorites` : `Add ${name} to Favorites` });
     }
-    if (WATCHABLE.has(item.type)) options.push({ id: "played", label: isWatched(item) ? "Mark as unwatched" : "Mark as watched" });
+    // Read once, so the label and what OK does can't disagree.
+    const seen = isWatched(item, marks);
+    if (WATCHABLE.has(item.type) && !(seen && lockedByLog(item, marks))) options.push({ id: "played", label: seen ? "Mark as unwatched" : "Mark as watched" });
     if (asking.continuing) options.push({ id: "continue", label: "Remove from Continue Watching" });
     // Wait for the show's own state before opening, so the drawer never opens empty.
     if (options.length)
@@ -85,7 +95,7 @@ export function useItemMenu() {
           options={options}
           value=""
           onPick={(id) => {
-            if (id === "played") void markWatched(item, !isWatched(item));
+            if (id === "played") void markWatched(item, !seen);
             else if (id === "continue") void removeFromContinue(item);
             else if (target) void toggleFavorite(target.id, !target.favorite);
           }}

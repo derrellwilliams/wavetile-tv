@@ -10,6 +10,8 @@ import { refreshAll, useResource } from "../../data/resource";
 import { Card } from "../browse/Card";
 import { Hero } from "../browse/Hero";
 import { useItemMenu } from "../browse/ItemMenu";
+import { useLibraryMarks } from "../browse/watched";
+import { withWatched } from "../library/arrange";
 import { ItemShelf, Shelf } from "../browse/Shelf";
 import { Unreachable } from "../browse/Status";
 import { averages, wantAverage } from "../../letterboxd/average";
@@ -69,6 +71,8 @@ export function Detail({ id }: { id: string }) {
   const [local, setLocal] = useState<Partial<Record<Mark, boolean>>>({});
   // Hold OK on an episode or a film in a shelf to mark it watched or a favorite.
   const menu = useItemMenu();
+  // Movie cards check off what Letterboxd says was watched, not only what Jellyfin played.
+  const marks = useLibraryMarks();
   useEnter(screen, !!item || main.failed);
 
   if (!item) return <div ref={screen} class="detail">{main.failed && <Unreachable />}</div>;
@@ -213,8 +217,8 @@ export function Detail({ id }: { id: string }) {
         {type === "Series" && (
           <ItemShelf title={season?.name ?? "Episodes"} items={episodeList.data} shape="thumb" onOpen={open} onHold={menu.ask} ownTitle />
         )}
-        <ItemShelf title="In this collection" items={held.data} shape="poster" onOpen={open} onHold={menu.ask} />
-        <ItemShelf title="Movies and shows" items={credits.data} shape="poster" onOpen={open} onHold={menu.ask} />
+        <ItemShelf title="In this collection" items={withWatched(held.data, marks)} shape="poster" onOpen={open} onHold={menu.ask} />
+        <ItemShelf title="Movies and shows" items={withWatched(credits.data, marks)} shape="poster" onOpen={open} onHold={menu.ask} />
         {item.people && (
           <Shelf title="Cast and crew">
             {item.people.map((person) => (
@@ -229,7 +233,7 @@ export function Detail({ id }: { id: string }) {
             ))}
           </Shelf>
         )}
-        <ItemShelf title="More like this" items={alike.data} shape="poster" onOpen={open} onHold={menu.ask} />
+        <ItemShelf title="More like this" items={withWatched(alike.data, marks)} shape="poster" onOpen={open} onHold={menu.ask} />
       </div>
       {/* Outside the scrolling page, so moving through the drawer never scrolls what is under it. */}
       {menu.menu}
