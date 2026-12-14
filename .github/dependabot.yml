@@ -16,7 +16,7 @@ updates:
     # AGP 8.13 uses APIs removed in newer Gradle 9 releases.
     # Upgrade AGP and the wrapper together after an APK build check.
     ignore:
-      - dependency-name: gradle
+      - dependency-name: gradle-wrapper
         update-types: [version-update:semver-major]
     schedule:
       interval: weekly
