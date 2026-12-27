@@ -9,6 +9,7 @@ struct SettingsDrawer: View {
     @Bindable var app: AppModel
     let session: ServerSession
     @State private var confirmSignOut = false
+    @AppStorage(PlaybackSettings.qualityKey) private var maxBitrate = PlaybackSettings.original
 
     var body: some View {
         SettingsForm {
@@ -35,6 +36,15 @@ struct SettingsDrawer: View {
                     }
                 } label: {
                     SettingsLabel("Theme", glyph: .appearance)
+                }
+                .pickerStyle(.menu)
+            }
+
+            Section("Playback") {
+                Picker(selection: $maxBitrate) {
+                    ForEach(PlaybackSettings.qualities, id: \.bitrate) { Text($0.title).tag($0.bitrate) }
+                } label: {
+                    SettingsLabel("Streaming Quality", glyph: .speed)
                 }
                 .pickerStyle(.menu)
             }

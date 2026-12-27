@@ -43,6 +43,11 @@ let package = Package(
             swiftSettings: serviceSettings
         ),
         .target(
+            name: "VideoPlayback",
+            dependencies: ["JellyfinKit", "VideoLibrary"],
+            swiftSettings: serviceSettings
+        ),
+        .target(
             name: "DesignSystem",
             dependencies: [
                 .product(name: "NukeUI", package: "Nuke"),
@@ -53,7 +58,7 @@ let package = Package(
         ),
         .target(
             name: "Features",
-            dependencies: ["JellyfinKit", "VideoLibrary", "DesignSystem"],
+            dependencies: ["JellyfinKit", "VideoLibrary", "VideoPlayback", "DesignSystem"],
             swiftSettings: uiSettings
         ),
         .testTarget(
@@ -64,6 +69,11 @@ let package = Package(
         .testTarget(
             name: "VideoLibraryTests",
             dependencies: ["VideoLibrary", "JellyfinKit"],
+            swiftSettings: serviceSettings
+        ),
+        .testTarget(
+            name: "VideoPlaybackTests",
+            dependencies: ["VideoPlayback", "JellyfinKit"],
             swiftSettings: serviceSettings
         ),
         .testTarget(

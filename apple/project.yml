@@ -43,8 +43,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Wavetile TV
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
-        # The player adds landscape when it's built.
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        # Portrait, plus landscape for the player (the app delegate keeps everything else portrait).
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
     info:
       path: AppiOS/Info.plist
@@ -57,6 +57,8 @@ targets:
           UIImageName: LaunchSplash
         # Only HTTPS (exempt) encryption; skips the export compliance question on every upload.
         ITSAppUsesNonExemptEncryption: false
+        # Picture in Picture and AirPlay keep playing with the app in the background.
+        UIBackgroundModes: [audio]
         NSLocalNetworkUsageDescription: Wavetile TV connects to the Jellyfin server on your home network.
         # Security: plain HTTP only to LAN hosts (a home Jellyfin). Internet traffic must be HTTPS so
         # the access token is never sent in cleartext.
@@ -81,4 +83,5 @@ schemes:
       targets:
         - package: WavetileTVKit/JellyfinKitTests
         - package: WavetileTVKit/VideoLibraryTests
+        - package: WavetileTVKit/VideoPlaybackTests
         - package: WavetileTVKit/FeaturesTests

@@ -17,11 +17,16 @@ public final class AppModel {
         public let session: ServerSession
         let library: LibraryStore
         let home: HomeModel
+        let player: PlayerModel
 
         init(session: ServerSession, library: LibraryStore) {
             self.session = session
             self.library = library
-            self.home = HomeModel(library: library.api)
+            let home = HomeModel(store: library)
+            self.home = home
+            player = PlayerModel(store: library)
+            // Shelves catch up with what was just watched.
+            player.onClose = { Task { await home.load() } }
         }
     }
 
@@ -120,8 +125,11 @@ public final class AppModel {
     }
 
     public func signOut() {
-        guard case .signedIn = phase else { return }
+        guard case let .signedIn(account) = phase else { return }
         Connectivity.shared.server = nil
+        account.player.close()
+        // The cached library belongs to this account too.
+        account.library.cache.clear()
         // Artwork belongs to this account; don't leave it on disk.
         ImageCaching.removeAll()
         if let (session, token) = store.load() {

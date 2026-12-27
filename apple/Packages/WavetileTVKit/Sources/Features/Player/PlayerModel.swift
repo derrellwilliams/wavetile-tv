@@ -1,0 +1,302 @@
+import AVFoundation
+import AVKit
+import Foundation
+import Observation
+import VideoLibrary
+import JellyfinKit
+import VideoPlayback
+
+/// The film or episode playing: asks the server how, runs Apple's player, reports progress,
+/// offers Skip Intro and the next episode, and remembers where it stopped. Apple's player brings
+/// scrubbing, Picture in Picture, AirPlay and the subtitle menu (text subtitles come in the
+/// stream's manifest).
+@Observable
+final class PlayerModel {
+    /// What's open in the player, nil when closed.
+    private(set) var item: VideoItem?
+    private(set) var plan: PlaybackPlan?
+    private(set) var errorMessage: String?
+    private(set) var isLoading = false
+    /// Skip Intro / Credits, or Next Episode, for the player's contextual button.
+    private(set) var contextualAction: ContextualAction? {
+        didSet {
+            if oldValue != contextualAction { presentation.setContextualAction(contextualAction) { [weak self] in self?.perform($0) } }
+        }
+    }
+    /// Playing in Picture in Picture: the backdrop steps aside so the app can be used.
+    private(set) var isInPictureInPicture = false
+    /// Bumped when an episode follows on, so the player view swaps its item.
+    private(set) var generation = 0
+
+    @ObservationIgnored let player: AVPlayer
+    @ObservationIgnored let presentation: PlayerPresentation
+    @ObservationIgnored private let store: LibraryStore
+    @ObservationIgnored private let choices = SubtitleChoices()
+    @ObservationIgnored private var segments: [Segment] = []
+    @ObservationIgnored private var next: VideoItem?
+    @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var endObserver: NSObjectProtocol?
+    @ObservationIgnored private var statusObservation: NSKeyValueObservation?
+    @ObservationIgnored private var lastReport = Date.distantPast
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
+    /// Called after the player closes, so shelves catch up.
+    @ObservationIgnored var onClose: () -> Void = {}
+
+    struct ContextualAction: Equatable {
+        let title: String
+        let kind: Kind
+        enum Kind: Equatable { case skip(to: Double), nextEpisode }
+    }
+
+    init(store: LibraryStore) {
+        self.store = store
+        let player = AVPlayer()
+        self.player = player
+        presentation = PlayerPresentation(player: player)
+        player.allowsExternalPlayback = true
+        player.preventsDisplaySleepDuringVideoPlayback = true
+        presentation.onClose = { [weak self] in self?.close() }
+        presentation.onPictureInPicture = { [weak self] in self?.isInPictureInPicture = $0 }
+    }
+
+    var isOpen: Bool { item != nil }
+
+    /// Whether the full-screen backdrop is up.
+    var showsBackdrop: Bool { isOpen && !isInPictureInPicture }
+
+    /// Opens the player on a movie or episode, from where it was left unless `fromStart`.
+    func play(_ item: VideoItem, fromStart: Bool) {
+        guard item.isPlayable else { return }
+        stopCurrent()
+        presentation.reset()
+        isInPictureInPicture = false
+        self.item = item
+        errorMessage = nil
+        start(item, at: fromStart ? 0 : Double(item.resumeSeconds ?? 0))
+    }
+
+    private func start(_ item: VideoItem, at seconds: Double, options extra: PlanOptions? = nil) {
+        isLoading = true
+        loadTask?.cancel()
+        loadTask = Task {
+            #if DEBUG
+            if store.isSample {
+                isLoading = false
+                errorMessage = "The sample library has no video. Sign in to your server to play."
+                return
+            }
+            #endif
+            do {
+                var options = extra ?? PlanOptions(maxBitrate: PlaybackSettings.maxBitrate)
+                // A shelf's copy has no track list; the page's does.
+                var item = item
+                if extra == nil, item.subtitles.isEmpty, let full = try? await store.api.item(item.id) {
+                    item = full
+                }
+                if extra == nil {
+                    options.subtitleIndex = await startingSubtitle(for: item)
+                }
+                let plan = try await store.api.plan(itemID: item.id, options: options, deviceID: store.api.deviceID)
+                guard !Task.isCancelled, self.item?.id == item.id else { return }
+                self.plan = plan
+                segments = await store.api.segments(itemID: item.id)
+                next = item.kind == .episode ? try? await store.api.episode(after: item) : nil
+                begin(plan, item: item, at: seconds)
+            } catch {
+                guard !Task.isCancelled else { return }
+                isLoading = false
+                // Only the message: the error could hold an address.
+                errorMessage = (error as? PlaybackError)?.errorDescription ?? "Couldn’t start playing. Check your connection and try again."
+                Log.library.error("Playback didn't start: \(String(describing: type(of: error)), privacy: .public)")
+            }
+        }
+    }
+
+    /// The saved choice for this film (or its show's language), resolved against its tracks. Nil
+    /// leaves it to the server's default, which only counts when it's a text track (a picture
+    /// track would re-encode the video unasked).
+    private func startingSubtitle(for item: VideoItem) async -> Int? {
+        let tracks = item.subtitles
+        let choice = choices.choice(for: item.id) ?? item.seriesID.flatMap(choices.choice(for:))
+        if let resolved = choice?.resolve(in: tracks) { return resolved }
+        return tracks.first { $0.isDefault && $0.isText }?.index ?? tracks.first { $0.isForced && $0.isText }?.index
+    }
+
+    private func begin(_ plan: PlaybackPlan, item: VideoItem, at seconds: Double) {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let asset = AVURLAsset(url: plan.url)
+        let playerItem = AVPlayerItem(asset: asset)
+        playerItem.externalMetadata = metadata(item)
+        player.replaceCurrentItem(with: playerItem)
+        statusObservation = playerItem.observe(\.status, options: [.new]) { [weak self] observed, _ in
+            let status = observed.status
+            Task { @MainActor in self?.statusChanged(status, item: item, at: seconds) }
+        }
+        endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: playerItem, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.finished() }
+        }
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 1), queue: .main) { [weak self] time in
+            Task { @MainActor in self?.tick(time.seconds) }
+        }
+        generation += 1
+    }
+
+    private func statusChanged(_ status: AVPlayerItem.Status, item: VideoItem, at seconds: Double) {
+        switch status {
+        case .readyToPlay:
+            guard isLoading else { return }
+            isLoading = false
+            Task {
+                if seconds > 5 { await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .positiveInfinity) }
+                await selectSubtitle()
+                player.play()
+                if let report = report(paused: false) { await store.api.reportStart(report) }
+            }
+        case .failed:
+            // Direct play the device couldn't handle: once more, through the server.
+            if plan?.method == .directPlay {
+                var options = PlanOptions(audioIndex: plan?.audioIndex, subtitleIndex: plan?.subtitleIndex, versionID: plan?.version.id, maxBitrate: PlaybackSettings.maxBitrate)
+                options.noDirectPlay = true
+                stopObserving()
+                start(item, at: seconds, options: options)
+            } else {
+                isLoading = false
+                errorMessage = "This couldn’t play. Try again, or pick another version on its page."
+                Log.library.error("Player item failed")
+            }
+        default:
+            break
+        }
+    }
+
+    /// Turns on the manifest's subtitle that matches the one asked for, or none.
+    private func selectSubtitle() async {
+        guard let playerItem = player.currentItem,
+              let group = try? await playerItem.asset.loadMediaSelectionGroup(for: .legible) else { return }
+        guard let index = plan?.subtitleIndex, let track = plan?.version.subtitles.first(where: { $0.index == index }), track.isText else {
+            playerItem.select(nil, in: group)
+            return
+        }
+        let options = group.options
+        let byName = options.first { $0.displayName.localizedCaseInsensitiveContains(track.label.components(separatedBy: " · ")[0]) }
+        let byLanguage = options.first { option in
+            guard let code = track.language, let language = option.locale?.language.languageCode?.identifier else { return false }
+            return Locale(identifier: code).language.languageCode?.identifier == language
+        }
+        playerItem.select(byName ?? byLanguage ?? options.first, in: group)
+    }
+
+    private func tick(_ seconds: Double) {
+        guard seconds.isFinite else { return }
+        if let segment = Segment.active(segments, at: seconds) {
+            if segment.kind == .outro, next != nil {
+                contextualAction = ContextualAction(title: "Next Episode", kind: .nextEpisode)
+            } else {
+                contextualAction = ContextualAction(title: segment.skipLabel, kind: .skip(to: segment.end))
+            }
+        } else if contextualAction != nil {
+            contextualAction = nil
+        }
+        if Date().timeIntervalSince(lastReport) >= 10, let report = report(paused: player.timeControlStatus == .paused) {
+            lastReport = Date()
+            Task { await store.api.reportProgress(report) }
+        }
+    }
+
+    func perform(_ action: ContextualAction) {
+        switch action.kind {
+        case let .skip(to: seconds):
+            player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+        case .nextEpisode:
+            playNext()
+        }
+    }
+
+    private func finished() {
+        if next != nil { playNext() } else { close() }
+    }
+
+    private func playNext() {
+        guard let next else { return }
+        stopCurrent()
+        item = next
+        start(next, at: 0)
+    }
+
+    /// Closes the player, telling the server where it stopped.
+    func close() {
+        guard item != nil else { return }
+        stopCurrent()
+        presentation.reset()
+        item = nil
+        plan = nil
+        errorMessage = nil
+        isLoading = false
+        isInPictureInPicture = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        onClose()
+    }
+
+    private func stopCurrent() {
+        loadTask?.cancel()
+        if let item, let report = report(paused: true) {
+            let seconds = report.seconds
+            let duration = plan?.version.seconds ?? item.runTimeTicks.map { Double($0) / 10_000_000 }
+            store.recordProgress(item, seconds: seconds, duration: duration)
+            let api = store.api
+            Task { await api.reportStop(report) }
+        }
+        player.pause()
+        stopObserving()
+        player.replaceCurrentItem(with: nil)
+        contextualAction = nil
+        segments = []
+        next = nil
+    }
+
+    private func stopObserving() {
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
+        statusObservation = nil
+    }
+
+    private func report(paused: Bool) -> LibraryClient.Report? {
+        guard let item, let plan, player.currentItem != nil else { return nil }
+        let seconds = player.currentTime().seconds
+        return LibraryClient.Report(itemID: item.id, plan: plan, seconds: seconds.isFinite ? seconds : 0, isPaused: paused)
+    }
+
+    /// Title and show for the player, Now Playing and AirPlay.
+    private func metadata(_ item: VideoItem) -> [AVMetadataItem] {
+        func entry(_ identifier: AVMetadataIdentifier, _ value: String) -> AVMetadataItem {
+            let metadata = AVMutableMetadataItem()
+            metadata.identifier = identifier
+            metadata.value = value as NSString
+            metadata.extendedLanguageTag = "und"
+            return metadata
+        }
+        var list = [entry(.commonIdentifierTitle, item.name)]
+        if item.kind == .episode, let show = item.seriesName {
+            list.append(entry(.iTunesMetadataTrackSubTitle, [show, item.episodeCode].compactMap(\.self).joined(separator: " · ")))
+        }
+        if let overview = item.overview { list.append(entry(.commonIdentifierDescription, overview)) }
+        return list
+    }
+}
+
+/// How much the server may send. Below Original, it converts anything bigger.
+enum PlaybackSettings {
+    static let qualityKey = "playback.maxBitrate"
+    static let original = 120_000_000
+    static let qualities: [(title: String, bitrate: Int)] = [
+        ("Original", original), ("20 Mbps", 20_000_000), ("8 Mbps", 8_000_000), ("4 Mbps", 4_000_000), ("2 Mbps", 2_000_000),
+    ]
+
+    static var maxBitrate: Int {
+        let saved = UserDefaults.standard.integer(forKey: qualityKey)
+        return qualities.contains { $0.bitrate == saved } ? saved : original
+    }
+}

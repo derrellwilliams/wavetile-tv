@@ -6,7 +6,10 @@ struct MainTabView: View {
     @Environment(\.scenePhase) private var scenePhase
     let app: AppModel
     let signedIn: AppModel.SignedIn
-    @State private var homePath = NavigationPath()
+    @State private var paths: [AppTab: NavigationPath] = [:]
+    /// A failed action's message, shown as an alert.
+    @State private var errorMessage: String?
+    @State private var actions = AppActions()
     /// Bumped per tab when its tab is tapped while already selected: back to the root, then a refresh.
     @State private var reselects: [AppTab: Int] = [:]
     @State private var selection: AppTab = DebugFlags.initialTab
@@ -19,13 +22,28 @@ struct MainTabView: View {
 
     var body: some View {
         SideDrawer(isOpen: $showSettings, edgeSwipeEnabled: atRoot[selection, default: true]) {
-            tabs.environment(\.openProfile) { showSettings = true }
+            tabs.environment(\.actions, actions)
         } drawer: {
             SettingsDrawer(app: app, session: signedIn.session)
         }
         .environment(signedIn.library)
         .environment(Connectivity.shared)
         .debugGridOverlay()
+        .fullScreenCover(isPresented: Binding(get: { signedIn.player.showsBackdrop }, set: { if !$0, !signedIn.player.isInPictureInPicture { signedIn.player.close() } })) {
+            PlayerScreen(model: signedIn.player)
+                // Always dark: it sits on black, whatever the app's theme.
+                .environment(\.theme, .dark)
+        }
+        .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .onAppear {
+            actions.openProfile = { showSettings = true }
+            actions.showError = { errorMessage = $0 }
+            actions.play = { [player = signedIn.player] item, fromStart in player.play(item, fromStart: fromStart) }
+        }
         .task(id: scenePhase == .active) {
             if scenePhase == .active { await signedIn.library.loadAccount() }
         }
@@ -34,18 +52,20 @@ struct MainTabView: View {
     private var tabs: some View {
         TabView(selection: tabSelection) {
             Tab(value: .home) {
-                HomeView(model: signedIn.home, path: $homePath, reselects: reselects[.home, default: 0])
+                HomeView(model: signedIn.home, path: path(.home), reselects: reselects[.home, default: 0])
                     .environment(\.tabRootReporter, reporter(for: .home))
             } label: {
                 tabLabel("Home", icon: Image(uiImage: WavetileMark.uiImage(color: theme.palette.accent)))
             }
             Tab(value: .library) {
-                upcoming("Library", "Your movies, shows, collections and favorites.", tab: .library)
+                LibraryView(path: path(.library), reselects: reselects[.library, default: 0])
+                    .environment(\.tabRootReporter, reporter(for: .library))
             } label: {
                 tabLabel("Library", glyph: .library)
             }
             Tab(value: .kids) {
-                upcoming("Kids", "Movies and shows for kids.", tab: .kids)
+                KidsView(home: signedIn.home, path: path(.kids), reselects: reselects[.kids, default: 0])
+                    .environment(\.tabRootReporter, reporter(for: .kids))
             } label: {
                 tabLabel("Kids", glyph: .kids)
             }
@@ -55,12 +75,17 @@ struct MainTabView: View {
                 tabLabel("Downloads", glyph: .downloads)
             }
             Tab(value: .search, role: .search) {
-                upcoming("Search", "Find any movie, show or person.", tab: .search)
+                SearchView(path: path(.search), reselects: reselects[.search, default: 0])
+                    .environment(\.tabRootReporter, reporter(for: .search))
             } label: {
                 tabLabel("Search", glyph: .search)
             }
         }
         .tabBarMinimizeBehavior(.never)
+    }
+
+    private func path(_ tab: AppTab) -> Binding<NavigationPath> {
+        Binding(get: { paths[tab] ?? NavigationPath() }, set: { paths[tab] = $0 })
     }
 
     private func upcoming(_ title: String, _ message: String, tab: AppTab) -> some View {
@@ -121,8 +146,6 @@ struct TabRootReporter {
 
 extension EnvironmentValues {
     @Entry var tabRootReporter = TabRootReporter()
-    /// Opens the profile and settings drawer.
-    @Entry var openProfile: () -> Void = {}
 }
 
 extension View {

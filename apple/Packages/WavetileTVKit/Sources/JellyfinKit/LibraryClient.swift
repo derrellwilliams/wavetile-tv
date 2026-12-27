@@ -6,10 +6,25 @@ import Get
 public struct LibraryClient: Sendable {
     public let session: ServerSession
     package let client: JellyfinAPI.JellyfinClient
+    private let authorization: SessionAuthorization?
+    private let initialToken: String
 
     public init(session: ServerSession, token: String, auth: AuthService) {
         self.session = session
         self.client = auth.makeClient(for: session.serverURL, token: token)
+        authorization = auth.authorization
+        initialToken = token
+    }
+
+    /// This device's ID as the server knows it (stream addresses carry it).
+    package var deviceID: String { client.configuration.deviceID }
+
+    /// The token, for a media address the player fetches itself (it can't run the request hook),
+    /// or nil until the server has proved it is the one signed in to. Never log what it goes into.
+    package func mediaToken() async -> String? {
+        guard await ServerIdentity.shared.confirmToken(to: session.serverURL) else { return nil }
+        let token = authorization?.token ?? initialToken
+        return token.isEmpty ? nil : token
     }
 
     /// Checks credentials after a media failure; only a server 401 triggers recovery.

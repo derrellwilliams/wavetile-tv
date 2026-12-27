@@ -32,12 +32,12 @@ private struct BarMarkButton: View {
 /// picture on the server, the picture replaces the icon, on the same circle.
 struct ProfileButton: View {
     @Environment(\.theme) private var theme
-    @Environment(\.openProfile) private var openProfile
+    @Environment(\.actions) private var actions
     @Environment(\.barItemIsStandard) private var isStandard
     @Environment(LibraryStore.self) private var library: LibraryStore?
 
     var body: some View {
-        Button(action: openProfile) {
+        Button { actions.openProfile() } label: {
             if library?.avatarURL != nil {
                 if isStandard {
                     Label { Text("Profile and Settings") } icon: { SideBarAvatar() }

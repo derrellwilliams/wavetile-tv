@@ -18,6 +18,6 @@ import VideoLibrary
         let stopped = try episode("1", show: "a")
         let sameShow = try episode("2", show: "a")
         let other = try episode("3", show: "b")
-        #expect(HomeModel.merge([stopped], [sameShow, other]).map(\.id) == [stopped.id, other.id])
+        #expect(HomeShelves.upNext([stopped], [sameShow, other]).map(\.id) == [stopped.id, other.id])
     }
 }

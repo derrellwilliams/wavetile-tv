@@ -3,52 +3,57 @@ import JellyfinKit
 import Observation
 import VideoLibrary
 
-/// Home's shelves, straight from the server (the on-device cache comes with the browse screens).
+/// Home's shelves. Up Next and Recently Added come from the server (cached for the next launch);
+/// the spotlight and New to You are worked out from the full movie list. Kids' things stay on
+/// the Kids tab.
 @Observable
 final class HomeModel {
-    private(set) var upNext: [VideoItem] = []
-    private(set) var movies: [VideoItem] = []
-    private(set) var shows: [VideoItem] = []
-    private(set) var hasLoaded = false
+    private(set) var resumable: [VideoItem]
+    private(set) var nextUp: [VideoItem]
+    private(set) var latestMovies: [VideoItem]
+    private(set) var latestShows: [VideoItem]
+    private(set) var favorites: [VideoItem]
+    private(set) var hasLoaded: Bool
     /// The last load failed and there's nothing on screen from an earlier one.
     private(set) var failed = false
 
-    @ObservationIgnored private let library: LibraryClient
+    @ObservationIgnored private let store: LibraryStore
     @ObservationIgnored private var loading: Task<Void, Never>?
 
-    init(library: LibraryClient) {
-        self.library = library
+    init(store: LibraryStore) {
+        self.store = store
+        let cache = store.cache
+        resumable = cache.read(.resumable) ?? []
+        nextUp = cache.read(.nextUp) ?? []
+        latestMovies = cache.read(.latestMovies) ?? []
+        latestShows = cache.read(.latestShows) ?? []
+        favorites = cache.read(.favorites) ?? []
+        hasLoaded = cache.read(.resumable) != nil
     }
 
-    #if DEBUG
-    /// Stands in for the server in previews and with `-sampleLibrary`.
-    @ObservationIgnored private var sample: (upNext: [VideoItem], movies: [VideoItem], shows: [VideoItem])?
-
-    func useSample() {
-        func items(_ kind: BaseItemKind, _ name: String, _ first: Int) -> [VideoItem] {
-            (0..<8).compactMap { index in
-                var dto = BaseItemDto()
-                dto.id = String(format: "%032d", first + index)
-                dto.type = kind
-                dto.name = "\(name) \(index + 1)"
-                dto.productionYear = 2026 - index
-                if kind == .episode {
-                    dto.seriesName = "Sample Show \(index + 1)"
-                    dto.parentIndexNumber = 1
-                    dto.indexNumber = index + 1
-                    dto.userData = UserItemDataDto(key: "", playedPercentage: Double(80 - index * 10))
-                }
-                return VideoItem(dto)
-            }
-        }
-        let library = (upNext: items(.episode, "Episode", 100), movies: items(.movie, "Sample Movie", 200), shows: items(.series, "Sample Show", 300))
-        sample = library
-        (upNext, movies, shows) = library
-        hasLoaded = true
+    /// Stopped partway first, then next episodes; nothing taken off it here.
+    var upNext: [VideoItem] {
+        store.withoutKids(HomeShelves.upNext(store.current(resumable), store.current(nextUp)))
+            .filter { !store.isDismissed($0) }
     }
-    #endif
 
-    var isEmpty: Bool { upNext.isEmpty && movies.isEmpty && shows.isEmpty }
+    var spotlight: [VideoItem] { HomeShelves.spotlight(store.current(store.movies ?? [])) }
+
+    var newToYou: [VideoItem] {
+        let spotlit = Set(spotlight.map(\.id))
+        return Array(HomeShelves.unwatchedMovies(store.current(store.movies ?? [])).filter { !spotlit.contains($0.id) }.prefix(HomeShelves.count))
+    }
+
+    var recentlyAdded: [VideoItem] {
+        let mixed = (latestMovies + latestShows).sorted { ($0.added ?? .distantPast) > ($1.added ?? .distantPast) }
+        return store.withoutKids(store.current(Array(mixed.prefix(HomeShelves.count))))
+    }
+
+    var favoriteItems: [VideoItem] {
+        store.withoutKids(store.current(favorites)).filter(\.isFavorite)
+    }
+
+    var isEmpty: Bool { upNext.isEmpty && spotlight.isEmpty && newToYou.isEmpty && recentlyAdded.isEmpty }
 
     /// Callers share a load already in flight.
     func load() async {
@@ -61,34 +66,50 @@ final class HomeModel {
 
     private func fetch() async {
         #if DEBUG
-        if let sample {
+        if store.isSample {
             try? await Task.sleep(for: .seconds(DebugFlags.sampleLoadSeconds))
-            (upNext, movies, shows) = sample
-            hasLoaded = true
+            useSample()
             return
         }
         #endif
-        async let resumable = library.resumable()
-        async let nextUp = library.nextUp()
-        async let movies = library.recentlyAdded(.movie)
-        async let shows = library.recentlyAdded(.series)
+        let api = store.api
+        async let library: Void = store.refresh()
+        async let resumable = api.resumable()
+        async let nextUp = api.nextUp()
+        async let movies = api.recentlyAdded(.movie)
+        async let shows = api.recentlyAdded(.series)
+        async let favorites = try? api.favorites()
         do {
             let (resumable, nextUp, movies, shows) = try await (resumable, nextUp, movies, shows)
-            upNext = Self.merge(resumable, nextUp)
-            self.movies = movies
-            self.shows = shows
+            (self.resumable, self.nextUp, latestMovies, latestShows) = (resumable, nextUp, movies, shows)
+            let cache = store.cache
+            if let favorites = await favorites {
+                self.favorites = favorites
+                cache.write(favorites, .favorites)
+            }
+            cache.write(resumable, .resumable)
+            cache.write(nextUp, .nextUp)
+            cache.write(movies, .latestMovies)
+            cache.write(shows, .latestShows)
             hasLoaded = true
             failed = false
         } catch {
             // What's on screen stays; the offline notice says why it isn't newer.
             Log.library.error("Home didn't load: \(Log.publicText(error), privacy: .public)")
-            failed = isEmpty
+            failed = !hasLoaded && isEmpty
         }
+        await library
     }
 
-    /// What was stopped partway first, then next episodes; each show once.
-    static func merge(_ resumable: [VideoItem], _ nextUp: [VideoItem]) -> [VideoItem] {
-        var seen = Set<String>()
-        return (resumable + nextUp).filter { seen.insert($0.seriesID ?? $0.id).inserted }
+    #if DEBUG
+    func useSample() {
+        store.useSample()
+        resumable = Array(Sample.items(.episode, "Episode", 100).prefix(3))
+        nextUp = Array(Sample.items(.episode, "Episode", 110).suffix(3))
+        latestMovies = Array((store.movies ?? []).prefix(8))
+        latestShows = Array((store.shows ?? []).prefix(8))
+        favorites = Array((store.movies ?? []).suffix(4))
+        hasLoaded = true
     }
+    #endif
 }
