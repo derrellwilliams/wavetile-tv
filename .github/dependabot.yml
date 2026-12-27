@@ -27,6 +27,17 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+  # Swift packages are pinned in apple/Packages/WavetileTVKit/Package.resolved.
+  - package-ecosystem: swift
+    directory: /apple/Packages/WavetileTVKit
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     schedule:

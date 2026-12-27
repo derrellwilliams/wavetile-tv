@@ -2,6 +2,7 @@
 // canvas, at its resting pose (edges to the top middle, right middle and bottom-left corner).
 // Run: npm run icons
 //   webos/icon.png 80×80 and webos/largeIcon.png 130×130
+//   apple AppIcon.appiconset: AppIcon.png, AppIcon-Dark.png (clear background), AppIcon-Tinted.png (gray)
 //   android mipmap-*/ic_launcher.png (square), ic_launcher_round.png, ic_launcher_foreground.png (adaptive layer)
 import { deflateSync, crc32 } from "node:zlib";
 import { writeFileSync } from "node:fs";
@@ -28,6 +29,8 @@ const ENDS = [
   [88, 50], // right middle
   [12, 88], // bottom-left corner
 ];
+// At 1024 px the first two would stop visibly short of the frame, so they run into it.
+const LARGE_ENDS = [[50, 10], [90, 50], [12, 88]];
 
 // Same weight as the app: Wavetile draws the line at 2.25 pt however big the mark is, which on its
 // 96 pt splash is 2.34 grid units. The mark's box is 75% of the icon, so the line is 1.76% of the
@@ -36,7 +39,7 @@ const BOX = 0.75;
 const LINE = 2.25 / 0.96; // grid units
 
 // Signed distance (negative inside) from a point to the cube's ink, in grid units.
-function sd(px, py) {
+function sd(px, py, ends) {
   const half = LINE / 2;
   // Frame: the outline of a rounded square, stroked on its path.
   const qx = Math.abs(px - CENTER) - (FRAME_HALF - FRAME_RADIUS);
@@ -46,7 +49,7 @@ function sd(px, py) {
   // Hub dot.
   best = Math.min(best, Math.hypot(px - CENTER, py - CENTER) - half);
   // Edges: rectangles with square ends.
-  for (const [ex, ey] of ENDS) {
+  for (const [ex, ey] of ends) {
     const dx = ex - CENTER;
     const dy = ey - CENTER;
     const len = Math.hypot(dx, dy);
@@ -63,38 +66,40 @@ function sd(px, py) {
 }
 
 /**
- * RGBA PNG. `shape` is "square" (ink fills the canvas), "round" (ink in a circle, clear outside) or
- * "layer" (cube only, clear background, for an adaptive icon: the visible window is 72 of 108 dp).
+ * PNG, RGBA unless `opaque` (the App Store refuses an app icon with an alpha channel). `shape` is "square" (ink fills the canvas), "round" (ink in a circle, clear outside) or
+ * "layer" (cube only, clear background, for an adaptive icon: the visible window is 72 of 108 dp), or
+ * "clear" (cube only, clear background, at the full size).
  */
-function png(size, shape = "square") {
+function png(size, shape = "square", { opaque = false, back = INK, front = TAN, ends = ENDS } = {}) {
+  const channels = opaque ? 3 : 4;
   const visible = shape === "layer" ? (size * 72) / 108 : size;
   const scale = (visible * BOX) / 100; // pixels per grid unit
   const origin = (size - 100 * scale) / 2;
-  const rows = Buffer.alloc(size * (size * 4 + 1));
+  const rows = Buffer.alloc(size * (size * channels + 1));
   for (let y = 0; y < size; y++) {
-    const row = y * (size * 4 + 1);
+    const row = y * (size * channels + 1);
     for (let x = 0; x < size; x++) {
       const gx = (x + 0.5 - origin) / scale;
       const gy = (y + 0.5 - origin) / scale;
-      const cover = Math.max(0, Math.min(1, 0.5 - sd(gx, gy) * scale));
+      const cover = Math.max(0, Math.min(1, 0.5 - sd(gx, gy, ends) * scale));
       let alpha = 255;
       let ink = cover;
       if (shape === "round") {
         const r = size / 2;
         alpha = Math.round(255 * Math.max(0, Math.min(1, r - Math.hypot(x + 0.5 - r, y + 0.5 - r) + 0.5)));
-      } else if (shape === "layer") {
+      } else if (shape === "layer" || shape === "clear") {
         alpha = Math.round(255 * cover);
         ink = 1;
       }
-      const at = row + 1 + x * 4;
-      for (let c = 0; c < 3; c++) rows[at + c] = Math.round(INK[c] + (TAN[c] - INK[c]) * ink);
-      rows[at + 3] = alpha;
+      const at = row + 1 + x * channels;
+      for (let c = 0; c < 3; c++) rows[at + c] = Math.round(back[c] + (front[c] - back[c]) * ink);
+      if (!opaque) rows[at + 3] = alpha;
     }
   }
   const header = Buffer.alloc(13);
   header.writeUInt32BE(size, 0);
   header.writeUInt32BE(size, 4);
-  header.set([8, 6, 0, 0, 0], 8); // 8-bit RGBA
+  header.set([8, opaque ? 2 : 6, 0, 0, 0], 8); // 8-bit RGB or RGBA
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
@@ -107,6 +112,12 @@ const webos = new URL("../webos/", import.meta.url);
 writeFileSync(new URL("icon.png", webos), png(80));
 writeFileSync(new URL("largeIcon.png", webos), png(130));
 
+// iPhone: iOS puts its own dark background behind the dark icon and colors the gray one itself.
+const apple = new URL("../apple/AppiOS/Assets.xcassets/AppIcon.appiconset/", import.meta.url);
+writeFileSync(new URL("AppIcon.png", apple), png(1024, "square", { opaque: true, ends: LARGE_ENDS }));
+writeFileSync(new URL("AppIcon-Dark.png", apple), png(1024, "clear", { ends: LARGE_ENDS }));
+writeFileSync(new URL("AppIcon-Tinted.png", apple), png(1024, "square", { opaque: true, back: [0, 0, 0], front: [255, 255, 255], ends: LARGE_ENDS }));
+
 // Android: launcher icon 48 dp, adaptive layer 108 dp, at each density.
 const DENSITIES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
 for (const [name, k] of Object.entries(DENSITIES)) {
@@ -115,4 +126,4 @@ for (const [name, k] of Object.entries(DENSITIES)) {
   writeFileSync(new URL("ic_launcher_round.png", dir), png(48 * k, "round"));
   writeFileSync(new URL("ic_launcher_foreground.png", dir), png(108 * k, "layer"));
 }
-console.log("wrote webos icons and android mipmaps");
+console.log("wrote webos, iPhone and android icons");

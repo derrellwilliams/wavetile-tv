@@ -1,0 +1,84 @@
+name: WavetileTV
+options:
+  bundleIdPrefix: com.derrellwilliams
+  deploymentTarget:
+    iOS: "26.1"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    MARKETING_VERSION: "0.1.0"
+    # Overridden with a timestamp for each TestFlight upload.
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEVELOPMENT_TEAM: "88S9XG6NXK"
+    CODE_SIGN_STYLE: Automatic
+
+packages:
+  WavetileTVKit:
+    path: Packages/WavetileTVKit
+
+targets:
+  WavetileTV-iOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: AppiOS
+        excludes: [".claude"]
+    dependencies:
+      - package: WavetileTVKit
+        product: WavetileTVKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.derrellwilliams.wavetiletv
+        PRODUCT_NAME: WavetileTV
+        TARGETED_DEVICE_FAMILY: "1"  # iPhone only; XcodeGen defaults targets to "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Wavetile TV
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        # The player adds landscape when it's built.
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
+    info:
+      path: AppiOS/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Static launch screen: the marks at rest, handed off to the animated splash in RootView.
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchSplash
+        # Only HTTPS (exempt) encryption; skips the export compliance question on every upload.
+        ITSAppUsesNonExemptEncryption: false
+        NSLocalNetworkUsageDescription: Wavetile TV connects to the Jellyfin server on your home network.
+        # Security: plain HTTP only to LAN hosts (a home Jellyfin). Internet traffic must be HTTPS so
+        # the access token is never sent in cleartext.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          # Tailscale names only resolve inside the user's tailnet, and WireGuard encrypts the
+          # traffic, so plain HTTP to them is allowed like the LAN.
+          NSExceptionDomains:
+            ts.net:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
+
+schemes:
+  WavetileTV-iOS:
+    build:
+      targets:
+        WavetileTV-iOS: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - package: WavetileTVKit/JellyfinKitTests
+        - package: WavetileTVKit/VideoLibraryTests
+        - package: WavetileTVKit/FeaturesTests
