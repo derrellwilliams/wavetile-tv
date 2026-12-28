@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the tablet's debug APK: android/app/build/outputs/apk/debug/app-debug.apk
-# Needs JDK 21 and the Android SDK (platform 36, build-tools 36.0.0); see docs/PLAN.md.
+# Needs JDK 21 and the Android SDK (platform 37, build-tools 36.0.0); see docs/PLAN.md.
 # The APK holds the Letterboxd export (src/letterboxd/seed.local.ts): never share it.
 set -e
 cd "$(dirname "$0")/.."
