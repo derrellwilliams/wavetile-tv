@@ -19,7 +19,7 @@ struct ItemDetailView: View {
         let item = store.current(model.item)
         DetailSpread {
             DetailHero(artwork: store.artwork(item.backdrop ?? item.still ?? item.poster, maxPixelWidth: ArtPixels.hero)) {
-                DetailHeader(item.name, metadata: item.facts.joined(separator: " · "), compact: item.kind == .episode) {
+                DetailHeader(item.name, metadata: store.letterboxd.facts(item).joined(separator: " · "), compact: item.kind == .episode) {
                     if item.kind == .episode, let seriesName = item.seriesName {
                         showLink(seriesName, item: item)
                     }
@@ -89,6 +89,7 @@ struct ItemDetailView: View {
             }
         }
         .task {
+            store.letterboxd.prioritize(item)
             if self.model == nil { self.model = model }
             await model.load()
         }

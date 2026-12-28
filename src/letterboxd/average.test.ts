@@ -27,3 +27,9 @@ describe("readAverages", () => {
   });
 });
 
+
+it("retries blank results after a day and never requests non-library IDs", () => {
+  const have = known([["1", { at: NOW - DAY, rating: null }], ["2", { at: NOW - DAY }]]);
+  expect(pickNext(["1", "2"], ["3"], have, NOW)).toBe("1");
+  expect(pickNext(["2"], ["3"], have, NOW)).toBeNull();
+});

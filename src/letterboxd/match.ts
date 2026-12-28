@@ -9,7 +9,8 @@ export function normalize(title: string): string {
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[’']/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .replace(/^(the|a|an) /, "");
 }
@@ -21,40 +22,35 @@ export interface Matches {
   missing: Seen[];
 }
 
-/// A title seen in more than one year (remakes) needs the exact year; others allow one year either
-/// way, because the server and Letterboxd sometimes date a film by different releases. Each library
-/// movie and each logged film is used once, exact years first.
-export function matchLibrary(log: Seen[], library: Item[]): Matches {
-  const movies = library.filter((item) => item.type === "Movie" && item.year !== undefined);
-  const byTitle = new Map<string, Item[]>();
-  for (const movie of movies) {
-    const key = normalize(movie.name);
-    byTitle.set(key, [...(byTitle.get(key) ?? []), movie]);
-  }
-  const years = new Map<string, Set<number>>();
+/// Match by identity, so multiple library copies get the same result. Never guess
+/// between remakes or unrelated films with the same normalized name and year.
+export function matchLibrary(log: Seen[], library: readonly Item[]): Matches {
+  const titles = new Map<string, Seen[]>();
   for (const film of log) {
     const key = normalize(film.name);
-    years.set(key, (years.get(key) ?? new Set()).add(film.year));
+    if (key) titles.set(key, [...(titles.get(key) ?? []), film]);
   }
-
   const byItem = new Map<string, Seen>();
-  const left: Seen[] = [];
-  const pass = (loose: boolean) => {
-    const next: Seen[] = [];
-    for (const film of left) {
-      const key = normalize(film.name);
-      const strict = (years.get(key)?.size ?? 0) > 1;
-      const found = (byTitle.get(key) ?? []).find(
-        (movie) => !byItem.has(movie.id) && (loose ? !strict && Math.abs(movie.year! - film.year) === 1 : movie.year === film.year),
-      );
-      if (found) byItem.set(found.id, film);
-      else next.push(film);
-    }
-    left.length = 0;
-    left.push(...next);
-  };
-  left.push(...log);
-  pass(false);
-  pass(true);
-  return { byItem, missing: left };
+  const matches = new Map<string, Set<Seen>>();
+  const movies = library.filter(item => item.type === "Movie");
+  for (const movie of movies) {
+    if (!movie.year) continue;
+    const names = new Set([normalize(movie.name), normalize(movie.originalTitle ?? "")]);
+    const candidates = [...names].flatMap(name => titles.get(name) ?? []);
+    const exact = candidates.filter(f => f.year === movie.year);
+    const film = exact.length === 1 ? exact[0] :
+      candidates.length === 1 && Math.abs(candidates[0]!.year - movie.year) === 1 ? candidates[0] : undefined;
+    if (!film) continue;
+    const id = movie.tmdb ?? movie.id;
+    matches.set(id, (matches.get(id) ?? new Set()).add(film));
+  }
+  const used = new Set<Seen>();
+  for (const movie of movies) {
+    const found = matches.get(movie.tmdb ?? movie.id);
+    if (found?.size !== 1) continue;
+    const film = [...found][0]!;
+    byItem.set(movie.id, film);
+    used.add(film);
+  }
+  return { byItem, missing: log.filter(film => !used.has(film)) };
 }

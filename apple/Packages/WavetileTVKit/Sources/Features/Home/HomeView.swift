@@ -82,7 +82,7 @@ private struct Spotlight: View {
                                 .textStyle(.sectionHeader)
                                 .foregroundStyle(theme.palette.textPrimary)
                                 .lineLimit(1)
-                            Text(item.facts.joined(separator: " · "))
+                            Text(library.letterboxd.facts(item).joined(separator: " · "))
                                 .textStyle(.itemMetadata)
                                 .foregroundStyle(theme.palette.textSecondary)
                                 .lineLimit(1)

@@ -80,13 +80,14 @@ struct TVCard: View {
     @Environment(\.theme) private var theme
     let item: VideoItem
     var shape: Shape = .poster
+    @FocusState private var focused: Bool
 
     var body: some View {
         let item = store.current(item)
         NavigationLink(value: TVRoute.item(item)) {
             TVArtCard(
                 title: item.title,
-                detail: shape == .still && item.kind == .episode ? [item.episodeCode, item.name].compactMap(\.self).joined(separator: " · ") : item.detail,
+                detail: shape == .still && item.kind == .episode ? [item.episodeCode, item.name].compactMap(\.self).joined(separator: " · ") : store.letterboxd.detail(item),
                 artwork: shape == .poster
                     ? store.artwork(item.poster ?? item.still, maxPixelWidth: TVPixels.poster)
                     : store.artwork(item.still ?? item.backdrop ?? item.poster, maxPixelWidth: TVPixels.still),
@@ -97,6 +98,8 @@ struct TVCard: View {
             )
         }
         .buttonStyle(.tvCard)
+        .focused($focused)
+        .onChange(of: focused) { if focused { store.letterboxd.prioritize(item) } }
         .tvItemMenu(item)
     }
 }

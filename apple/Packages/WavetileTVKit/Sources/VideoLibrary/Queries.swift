@@ -8,7 +8,7 @@ public extension LibraryClient {
     private static var page: Int { 2000 }
     private static var maxPages: Int { 15 }
     /// Lists hold what sorting, filtering and matching need. Overviews stay out: too heavy.
-    private static var listFields: [ItemFields] { [.sortName, .genres, .dateCreated, .providerIDs] }
+    private static var listFields: [ItemFields] { [.sortName, .genres, .dateCreated, .providerIDs, .originalTitle] }
     private static var shelfFields: [ItemFields] { [.overview, .genres, .providerIDs, .dateCreated] }
     private static var images: [ImageType] { [.primary, .backdrop, .thumb, .logo] }
 

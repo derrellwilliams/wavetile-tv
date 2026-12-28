@@ -29,6 +29,7 @@ export interface Item {
   id: string;
   type: ItemType;
   name: string;
+  originalTitle?: string;
   sortName: string;
   year?: number;
   endYear?: number;
@@ -132,7 +133,8 @@ export function toItem(value: unknown): Item | null {
   const subtitles = toSubTracks(source?.MediaStreams);
   const chapters = toChapters(dto.Chapters);
   const end = date(dto.EndDate);
-  const tmdb = dto.ProviderIds && typeof dto.ProviderIds === "object" ? dto.ProviderIds.Tmdb : undefined;
+  const tmdb = dto.ProviderIds && typeof dto.ProviderIds === "object" ?
+    dto.ProviderIds.Tmdb ?? Object.entries(dto.ProviderIds).find(([key]) => key.toLowerCase() === "tmdb")?.[1] : undefined;
 
   const people: Person[] = [];
   if (Array.isArray(dto.People)) {
@@ -154,6 +156,7 @@ export function toItem(value: unknown): Item | null {
     id: itemId,
     type,
     name,
+    originalTitle: text(dto.OriginalTitle, MAX_NAME),
     sortName: (text(dto.SortName, MAX_NAME) ?? name).toLowerCase(),
     year: number(dto.ProductionYear, 1870, 2200),
     endYear: end === undefined ? undefined : new Date(end).getUTCFullYear(),
@@ -177,7 +180,7 @@ export function toItem(value: unknown): Item | null {
     seasonId: id(dto.SeasonId),
     season: number(dto.ParentIndexNumber, 0, 10_000),
     episode: number(dto.IndexNumber, 0, 100_000),
-    tmdb: typeof tmdb === "string" && /^\d{1,10}$/.test(tmdb) ? tmdb : undefined,
+    tmdb: typeof tmdb === "string" && /^[1-9]\d{0,8}$/.test(tmdb) ? tmdb : undefined,
     // An episode's own picture is a still from it; its poster is the show's.
     poster: type === "Episode" ? (art(seriesId, "Primary", dto.SeriesPrimaryImageTag) ?? undefined) : own,
     thumb:
@@ -259,7 +262,7 @@ export function facts(item: Item, average?: number | null): string[] {
   if (item.minutes && item.type !== "Series") list.push(runtime(item.minutes));
   if (item.certificate) list.push(item.certificate);
   // One public score: Letterboxd's average (out of 5) when it is known, else the server's (out of 10).
-  if (average) list.push(`${average.toFixed(1)}/5`);
+  if (average) list.push(`Letterboxd ${average.toFixed(1)}/5`);
   else if (item.rating) list.push(`${item.rating.toFixed(1)}/10`);
   return list;
 }

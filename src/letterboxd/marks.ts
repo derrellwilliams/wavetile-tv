@@ -1,3 +1,4 @@
+import { imported } from "./shared";
 import { useMemo } from "preact/hooks";
 import type { Item } from "../api/items";
 import { entries, type Entry } from "./feed";
@@ -13,7 +14,11 @@ const NONE = new Map();
 /// few milliseconds, so it runs when either side changes.
 export function useMarks(library: readonly Item[] | undefined) {
   const log = watchLog.value;
-  const recent = entries.value;
+  const personal = imported.value;
+  const recent = useMemo(() => [
+    ...Array.from(personal, ([tmdb, rating]) => ({ tmdb, rating, date: null, rewatch: false })),
+    ...entries.value.slice().reverse(),
+  ], [personal, entries.value]);
   const here = watchedHere.value;
   return useMemo(
     () => (library && (log.length || recent.length) ? withHere(withFeed(matchLibrary(log, library as Item[]).byItem, library, recent), library, here) : NONE),
@@ -38,7 +43,11 @@ export function withHere(base: Map<string, Seen>, library: readonly Item[], here
 /// they also cover films the export never had; where both have the film the feed is newer.
 export function withFeed(base: Map<string, Seen>, library: readonly Item[], recent: readonly Entry[]): Map<string, Seen> {
   if (!recent.length) return base;
-  const byTmdb = new Map(recent.map((entry) => [entry.tmdb, entry]));
+  const byTmdb = new Map<string, Entry>();
+  for (const entry of recent) {
+    const previous = byTmdb.get(entry.tmdb);
+    byTmdb.set(entry.tmdb, { ...entry, rating: entry.rating ?? previous?.rating ?? null });
+  }
   const out = new Map(base);
   for (const movie of library) {
     const entry = movie.tmdb ? byTmdb.get(movie.tmdb) : undefined;

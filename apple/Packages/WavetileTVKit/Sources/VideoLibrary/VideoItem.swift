@@ -56,6 +56,7 @@ public struct VideoItem: Identifiable, Hashable, Sendable, Codable {
     public let kind: Kind
     public let name: String
     /// Lowercased, for sorting.
+    public let originalTitle: String?
     public let sortName: String
     public let year: Int?
     public let endYear: Int?
@@ -114,6 +115,7 @@ public struct VideoItem: Identifiable, Hashable, Sendable, Codable {
         }
         self.id = id
         self.name = name
+        originalTitle = Checked.text(dto.originalTitle, max: Self.maxName)
         sortName = (Checked.text(dto.sortName, max: Self.maxName) ?? name).lowercased()
         year = Checked.number(dto.productionYear, in: 1870...2200)
         endYear = dto.endDate.map { Calendar(identifier: .gregorian).component(.year, from: $0) }
@@ -144,8 +146,8 @@ public struct VideoItem: Identifiable, Hashable, Sendable, Codable {
         let partway = fraction.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
         progress = partway
         resumeSeconds = partway == nil ? nil : position.map { Int((Double($0) / 10_000_000).rounded()) }
-        let tmdb = dto.providerIDs?["Tmdb"]
-        self.tmdb = tmdb.flatMap { $0.wholeMatch(of: /\d{1,10}/) == nil ? nil : $0 }
+        let tmdb = dto.providerIDs?["Tmdb"] ?? dto.providerIDs?.first { $0.key.lowercased() == "tmdb" }?.value
+        self.tmdb = tmdb.flatMap { $0.wholeMatch(of: /[1-9][0-9]{0,8}/) == nil ? nil : $0 }
 
         let own = Art(id, .primary, dto.imageTags?["Primary"])
         let backdrop = Art(id, .backdrop, dto.backdropImageTags?.first)
@@ -235,6 +237,7 @@ public struct VideoItem: Identifiable, Hashable, Sendable, Codable {
         self.id = id
         kind = try c.decode(Kind.self, forKey: .kind)
         name = String(try c.decode(String.self, forKey: .name).prefix(Self.maxName))
+        originalTitle = Checked.text(try c.decodeIfPresent(String.self, forKey: .originalTitle), max: Self.maxName)
         sortName = String(try c.decode(String.self, forKey: .sortName).prefix(Self.maxName))
         year = try c.decodeIfPresent(Int.self, forKey: .year)
         endYear = try c.decodeIfPresent(Int.self, forKey: .endYear)
@@ -255,7 +258,7 @@ public struct VideoItem: Identifiable, Hashable, Sendable, Codable {
         seasonID = Checked.id(try c.decodeIfPresent(String.self, forKey: .seasonID))
         season = try c.decodeIfPresent(Int.self, forKey: .season)
         episode = try c.decodeIfPresent(Int.self, forKey: .episode)
-        tmdb = try c.decodeIfPresent(String.self, forKey: .tmdb).flatMap { $0.wholeMatch(of: /\d{1,10}/) == nil ? nil : $0 }
+        tmdb = try c.decodeIfPresent(String.self, forKey: .tmdb).flatMap { $0.wholeMatch(of: /[1-9][0-9]{0,8}/) == nil ? nil : $0 }
         poster = try? c.decodeIfPresent(Art.self, forKey: .poster)
         still = try? c.decodeIfPresent(Art.self, forKey: .still)
         backdrop = try? c.decodeIfPresent(Art.self, forKey: .backdrop)

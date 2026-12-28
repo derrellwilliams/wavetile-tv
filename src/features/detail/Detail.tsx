@@ -14,6 +14,7 @@ import { useLibraryMarks } from "../browse/watched";
 import { withWatched } from "../library/arrange";
 import { ItemShelf, Shelf } from "../browse/Shelf";
 import { Unreachable } from "../browse/Status";
+import { movieRatings } from "../../letterboxd/ratings";
 import { averages, wantAverage } from "../../letterboxd/average";
 import { seenMarks, useMarks } from "../../letterboxd/marks";
 import { watchLog } from "../../letterboxd/store";
@@ -45,7 +46,7 @@ export function Detail({ id }: { id: string }) {
   const seasonId = season?.id;
   const episodeList = useResource(seasonId ? `episodes:${id}:${seasonId}` : null, (current) => episodes(current, id, seasonId!));
   const mine = useMarks(item?.type === "Movie" ? [item] : undefined);
-  const tmdb = item?.type === "Movie" ? item.tmdb : undefined;
+  const tmdb = item?.type === "Movie" ? item.tmdb ?? movieRatings.value.get(item.id)?.tmdb : undefined;
   useEffect(() => wantAverage(tmdb), [tmdb]);
   const alike = useResource(type === "Movie" || type === "Series" ? `similar:${id}` : null, (current) => similar(current, id));
   const held = useResource(type === "BoxSet" ? `children:${id}` : null, (current) => children(current, id));
@@ -158,7 +159,7 @@ export function Detail({ id }: { id: string }) {
   return (
     <>
       <div ref={screen} class="detail" data-scroll="y">
-        <Hero item={item} full average={tmdb ? averages.value.get(tmdb)?.rating : undefined} seen={seenMarks(mine.get(item.id))}>
+        <Hero item={item} full average={tmdb ? averages.value.get(tmdb)?.rating : undefined} seen={seenMarks(marks.get(item.id) ?? mine.get(item.id))}>
           {(playable || type === "Series") && (
             <Button icon="play" onPress={() => void start(item.progress ? true : false)} autoFocus>
               {item.progress ? "Resume" : "Play"}

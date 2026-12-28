@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import type { Session } from "../../api/auth";
 import { everything } from "../../api/library";
 import { offline, useResource } from "../../data/resource";
-import { setLibraryIds } from "../../letterboxd/average";
+import { useMarks } from "../../letterboxd/marks";
+import { movieRatings } from "../../letterboxd/ratings";
+import { shareRatings } from "../../letterboxd/shared";
 import { refreshFeed } from "../../letterboxd/feed";
 import { applySeed } from "../../letterboxd/seed";
 import { Icon } from "../../design/components/Icon";
@@ -62,9 +64,14 @@ export function Shell({ session, onSetupCheck, onSignOut }: Props) {
 
   // Letterboxd averages are read in the background for the library's movies.
   const movies = useResource("all:Movie", loadMovies).data;
+  const marks = useMarks(movies);
   useEffect(() => {
-    if (movies) setLibraryIds(movies.flatMap((movie) => (movie.tmdb ? [movie.tmdb] : [])));
-  }, [movies]);
+    movieRatings.value = new Map(movies?.map(movie => [movie.id, { tmdb: movie.tmdb, rating: marks.get(movie.id)?.rating }]));
+    return () => { movieRatings.value = new Map(); };
+  }, [marks, movies]);
+  useEffect(() => {
+    if (movies) return shareRatings(session, movies.flatMap((movie) => (movie.tmdb ? [movie.tmdb] : [])));
+  }, [movies, session]);
 
   useEffect(() => {
     applySeed();

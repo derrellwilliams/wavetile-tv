@@ -26,7 +26,9 @@ export function Connect({ onClose }: { onClose: () => void }) {
   useEnter(screen, true);
 
   const found = useMemo(() => (movies.data && log.length ? matchLibrary(log, movies.data) : null), [movies.data, log]);
-  const got = [...averages.value.values()].filter((entry) => entry.rating !== null).length;
+  const ids = new Set(movies.data?.flatMap(movie => movie.tmdb ? [movie.tmdb] : []));
+  const got = [...ids].filter(id => averages.value.get(id)?.rating != null).length;
+  const missingIDs = movies.data?.filter(movie => !movie.tmdb).length ?? 0;
   const waiting = pausedUntil.value > Date.now() ? new Date(pausedUntil.value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
   const watched = log.filter((film) => film.watched).length;
   const rated = log.filter((film) => film.rating !== undefined).length;
@@ -81,7 +83,7 @@ export function Connect({ onClose }: { onClose: () => void }) {
         </Button>
       </div>
       <p class="mono secondary">
-        {scraping.value ? `Averages read: ${got} of ${libraryTotal.value} movies${waiting ? `  ·  paused until ${waiting}` : ""}` : "Averages are off"}
+        {scraping.value ? `Averages read: ${got} of ${libraryTotal.value} films${missingIDs ? ` · ${missingIDs} missing TMDB IDs` : ""}${waiting ? `  ·  paused until ${waiting}` : ""}` : "Averages are off"}
       </p>
       <div class="row actions" data-focus-group>
         {found && found.missing.length > 0 && (

@@ -5,7 +5,7 @@ import { everything, favorites, nextUp, resume } from "../../api/library";
 import { Button } from "../../design/components/Button";
 import { useResource } from "../../data/resource";
 import { averages } from "../../letterboxd/average";
-import { useMarks } from "../../letterboxd/marks";
+import { seenMarks, useMarks } from "../../letterboxd/marks";
 import { withoutDismissed } from "../browse/dismissed";
 import { Hero } from "../browse/Hero";
 import { useItemMenu } from "../browse/ItemMenu";
@@ -93,7 +93,8 @@ export function Home() {
           <Hero
             item={spotlight}
             kicker={kicker}
-            average={spotlight.tmdb ? known.get(spotlight.tmdb)?.rating : undefined}
+            seen={seenMarks(marks.get(spotlight.id))}
+            average={spotlight.type === "Movie" && spotlight.tmdb ? known.get(spotlight.tmdb)?.rating : undefined}
             onHold={() => menu.ask(spotlight, spotlight === resuming)}
           >
             {(spotlight.type === "Movie" || spotlight.type === "Episode") && (

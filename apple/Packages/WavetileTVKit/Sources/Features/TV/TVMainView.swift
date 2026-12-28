@@ -50,6 +50,7 @@ struct TVMainView: View {
         .tabViewStyle(.sidebarAdaptable)
         .environment(\.actions, actions)
         .environment(signedIn.library)
+        .task { await signedIn.library.letterboxd.run() }
         .environment(signedIn.downloads)
         .environment(Connectivity.shared)
         .fullScreenCover(isPresented: Binding(get: { signedIn.player.isOpen }, set: { if !$0 { signedIn.player.close() } })) {
@@ -205,11 +206,12 @@ struct TVBackdrop: View {
 
 /// Year, runtime, certificate and rating, in the mono face.
 struct TVFacts: View {
+    @Environment(LibraryStore.self) private var store
     @Environment(\.theme) private var theme
     let item: VideoItem
 
     var body: some View {
-        let facts = item.facts
+        let facts = store.letterboxd.facts(item)
         if !facts.isEmpty {
             Text(facts.joined(separator: " · "))
                 .textStyle(.monoCaption)

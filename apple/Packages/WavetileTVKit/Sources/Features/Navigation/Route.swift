@@ -96,11 +96,11 @@ struct ItemLink: View {
         NavigationLink(value: Route.item(item)) {
             switch shape {
             case .poster:
-                PosterTile(title: item.title, detail: item.detail, artwork: store.artwork(item.poster ?? item.still, maxPixelWidth: ArtPixels.poster))
+                PosterTile(title: item.title, detail: store.letterboxd.detail(item), artwork: store.artwork(item.poster ?? item.still, maxPixelWidth: ArtPixels.poster))
                     .overlay(alignment: .topTrailing) { WatchedMark(item: item) }
                     .overlay(alignment: .topLeading) { if available { DownloadedMark() } }
             case .still:
-                StillTile(title: item.title, detail: item.detail, artwork: store.artwork(item.still ?? item.poster, maxPixelWidth: ArtPixels.still), progress: item.progress)
+                StillTile(title: item.title, detail: store.letterboxd.detail(item), artwork: store.artwork(item.still ?? item.poster, maxPixelWidth: ArtPixels.still), progress: item.progress)
                     .overlay(alignment: .topLeading) { if available { DownloadedMark() } }
             }
         }
