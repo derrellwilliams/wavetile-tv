@@ -1,44 +1,64 @@
+# Weekly updates (Sundays, 7-day cooldown to match min-release-age in ~/.npmrc).
+# CI merges these PRs on its own once every check passes (see .github/workflows/ci.yml).
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
-    # Matches min-release-age = 7 in the maintainer's ~/.npmrc.
+      day: sunday
     cooldown:
       default-days: 7
     groups:
       minor-and-patch:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
+    # Majors are done by the weekly maintenance agent, which can fix code they break.
     ignore:
       - dependency-name: "*"
-        update-types: [version-update:semver-major]
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: gradle
     directory: /android
-    # AGP 8.13 uses APIs removed in newer Gradle 9 releases.
-    # Upgrade AGP and the wrapper together after an APK build check.
-    ignore:
-      - dependency-name: "*"
-        update-types: [version-update:semver-major]
-      - dependency-name: gradle-wrapper
-        update-types: [version-update:semver-major]
     schedule:
       interval: weekly
+      day: sunday
     cooldown:
       default-days: 7
-  # Swift packages are pinned in apple/Packages/WavetileTVKit/Package.resolved.
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+    # Majors are done by the weekly maintenance agent, which can fix code they break.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: swift
     directory: /apple/Packages/WavetileTVKit
     schedule:
       interval: weekly
+      day: sunday
     cooldown:
       default-days: 7
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
     open-pull-requests-limit: 5
+    # Majors are done by the weekly maintenance agent, which can fix code they break.
     ignore:
       - dependency-name: "*"
-        update-types: [version-update:semver-major]
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+      day: sunday
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+    # Majors are done by the weekly maintenance agent, which can fix code they break.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

@@ -1,0 +1,62 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  secrets:
+    uses: derrellwilliams/shared-workflows/.github/workflows/secrets.yml@main
+  web:
+    uses: derrellwilliams/shared-workflows/.github/workflows/node.yml@main
+    with:
+      node-version: "26"
+      run: |
+        npm run typecheck
+        npm test
+        npm run build
+        # The webOS bundle must not contain Capacitor.
+        if grep -l -i capacitor dist/assets/*.js; then echo "::error::Capacitor code in the webOS bundle"; exit 1; fi
+        # No android.local.json in CI, so the network config allows plain HTTP to localhost only.
+        npm run build:android
+        cd android
+        JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew assembleDebug --console=plain
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: Pick an iPhone simulator
+        run: |
+          SIM=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
+          echo "SIM=$SIM" >> "$GITHUB_ENV"
+      # The .xcodeproj is generated and git-ignored. The package tests run in the iOS scheme.
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec apple/project.yml --project apple
+      - name: iPhone app tests
+        run: xcodebuild test -project apple/WavetileTV.xcodeproj -scheme WavetileTV-iOS -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Apple TV app build
+        run: xcodebuild build -project apple/WavetileTV.xcodeproj -scheme WavetileTV-tvOS -destination "generic/platform=tvOS Simulator" -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO -quiet
+  # Merges Dependabot and `automerge`-labelled PRs once everything above passed.
+  automerge:
+    needs: [secrets, web, apple]
+    uses: derrellwilliams/shared-workflows/.github/workflows/automerge.yml@main
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: read
