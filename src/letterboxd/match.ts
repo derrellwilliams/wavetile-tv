@@ -33,15 +33,26 @@ export function matchLibrary(log: Seen[], library: readonly Item[]): Matches {
   const byItem = new Map<string, Seen>();
   const matches = new Map<string, Set<Seen>>();
   const movies = library.filter(item => item.type === "Movie");
+  // Exact years claim films first; a ±1-year match only takes a film nobody else claims.
+  const claims: { id: string; film: Seen; exact: boolean }[] = [];
   for (const movie of movies) {
     if (!movie.year) continue;
     const names = new Set([normalize(movie.name), normalize(movie.originalTitle ?? "")]);
     const candidates = [...names].flatMap(name => titles.get(name) ?? []);
     const exact = candidates.filter(f => f.year === movie.year);
-    const film = exact.length === 1 ? exact[0] :
-      candidates.length === 1 && Math.abs(candidates[0]!.year - movie.year) === 1 ? candidates[0] : undefined;
-    if (!film) continue;
     const id = movie.tmdb ?? movie.id;
+    if (exact.length === 1) claims.push({ id, film: exact[0]!, exact: true });
+    else if (candidates.length === 1 && Math.abs(candidates[0]!.year - movie.year) === 1) {
+      claims.push({ id, film: candidates[0]!, exact: false });
+    }
+  }
+  const exactFilms = new Set(claims.filter(c => c.exact).map(c => c.film));
+  const fallbackIds = new Map<Seen, Set<string>>();
+  for (const c of claims) {
+    if (!c.exact) fallbackIds.set(c.film, (fallbackIds.get(c.film) ?? new Set()).add(c.id));
+  }
+  for (const { id, film, exact } of claims) {
+    if (!exact && (exactFilms.has(film) || fallbackIds.get(film)!.size > 1)) continue;
     matches.set(id, (matches.get(id) ?? new Set()).add(film));
   }
   const used = new Set<Seen>();

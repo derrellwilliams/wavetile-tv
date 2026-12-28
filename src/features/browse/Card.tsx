@@ -1,3 +1,4 @@
+import { useComputed } from "@preact/signals";
 import { averages, wantAverage } from "../../letterboxd/average";
 import { movieRatings } from "../../letterboxd/ratings";
 import { artSrc, cardText, type Art, type Item } from "../../api/items";
@@ -85,10 +86,16 @@ interface ItemProps {
 }
 
 export function ItemCard({ item, shape, onOpen, onHold, autoFocus, index, ownTitle }: ItemProps) {
-  const matched = item.type === "Movie" ? movieRatings.value.get(item.id) : undefined;
-  const tmdb = item.type === "Movie" ? item.tmdb ?? matched?.tmdb : undefined;
-  const score = tmdb && averages.value.get(tmdb)?.rating;
-  const mine = matched?.rating;
+  // Read the shared signals inside computeds: the card only re-renders when its own values
+  // change, not every time any movie's average or rating arrives.
+  const tmdb = useComputed(() =>
+    item.type === "Movie" ? item.tmdb ?? movieRatings.value.get(item.id)?.tmdb : undefined).value;
+  const scores = useComputed(() => {
+    if (item.type !== "Movie") return "";
+    const score = tmdb ? averages.value.get(tmdb)?.rating : undefined;
+    const mine = movieRatings.value.get(item.id)?.rating;
+    return [score && `LB ${score.toFixed(1)}`, mine && `You ${mine}`].filter(Boolean).join(" · ");
+  }).value;
   const text = ownTitle
     ? { title: item.name, detail: item.episode !== undefined ? `Episode ${item.episode}` : "" }
     : cardText(item);
@@ -98,7 +105,7 @@ export function ItemCard({ item, shape, onOpen, onHold, autoFocus, index, ownTit
       art={shape === "poster" ? item.poster : (item.thumb ?? item.backdrop)}
       title={text.title}
       tmdb={tmdb}
-      detail={[text.detail, score && `LB ${score.toFixed(1)}`, mine && `You ${mine}`].filter(Boolean).join(" · ")}
+      detail={[text.detail, scores].filter(Boolean).join(" · ")}
       onPress={() => onOpen(item)}
       onHold={onHold && (() => onHold(item))}
       progress={item.progress}

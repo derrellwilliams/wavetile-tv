@@ -6,6 +6,8 @@ import { averages, mergeAverages, readAverages, setLibraryIds } from "./average"
 // Same per-user DisplayPreferences record as the Apple clients. Only IDs, scores
 // and timestamps cross devices. Never send the local export or feed username.
 const path = "/DisplayPreferences/9dd2fcf167ac42ee953cc49f76d53730";
+/// Below readAverages' 20000-row limit, so every client can read what any client writes.
+const MAX_SHARED = 19000;
 export const imported = signal(new Map<string, number>());
 
 export function readPersonal(raw: string | undefined): Map<string, number> {
@@ -33,9 +35,17 @@ export function shareRatings(session: Session, ids: string[]) {
       if (stopped) return;
       const prefs = record.CustomPrefs ?? {};
       imported.value = readPersonal(prefs.lbMine);
-      const remote = readAverages(prefs.lbScores ?? null);
+      const raw = prefs.lbScores;
+      const remote = readAverages(raw ?? null);
       mergeAverages(remote);
+      // An unreadable list (malformed, or over the size limit) is never overwritten: other
+      // devices' scores would be lost.
+      const unreadable = !!raw && raw.trim() !== "[]" && remote.size === 0;
+      const library = new Set(ids);
       let changed = false;
+      for (const id of remote.keys()) {
+        if (!library.has(id)) { remote.delete(id); changed = true; }
+      }
       for (const id of ids) {
         const entry = averages.value.get(id);
         if (entry?.rating && entry.at > (remote.get(id)?.at ?? 0)) {
@@ -43,8 +53,9 @@ export function shareRatings(session: Session, ids: string[]) {
           changed = true;
         }
       }
-      if (changed && remote.size <= 20000) {
-        const lbScores = JSON.stringify([...remote].map(([id, v]) => [id, v.rating, v.count, v.at]));
+      if (changed && !unreadable && ids.length > 0) {
+        const rows = [...remote].sort((a, b) => b[1].at - a[1].at).slice(0, MAX_SHARED);
+        const lbScores = JSON.stringify(rows.map(([id, v]) => [id, v.rating, v.count, v.at]));
         await request(connection, path, { method: "POST", query,
           body: { ...record, Client: query.client, CustomPrefs: { ...prefs, lbScores } } });
       }

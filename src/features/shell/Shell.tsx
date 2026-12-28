@@ -67,11 +67,13 @@ export function Shell({ session, onSetupCheck, onSignOut }: Props) {
   const marks = useMarks(movies);
   useEffect(() => {
     movieRatings.value = new Map(movies?.map(movie => [movie.id, { tmdb: movie.tmdb, rating: marks.get(movie.id)?.rating }]));
-    return () => { movieRatings.value = new Map(); };
   }, [marks, movies]);
+  useEffect(() => () => { movieRatings.value = new Map(); }, []);
+  // Keyed on the IDs, not the array: a library refetch with the same movies keeps the sync running.
+  const tmdbIds = movies?.flatMap((movie) => (movie.tmdb ? [movie.tmdb] : [])).join(",");
   useEffect(() => {
-    if (movies) return shareRatings(session, movies.flatMap((movie) => (movie.tmdb ? [movie.tmdb] : [])));
-  }, [movies, session]);
+    if (tmdbIds !== undefined) return shareRatings(session, tmdbIds ? tmdbIds.split(",") : []);
+  }, [tmdbIds, session]);
 
   useEffect(() => {
     applySeed();

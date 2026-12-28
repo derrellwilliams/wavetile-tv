@@ -1,7 +1,7 @@
 import Foundation
 import JellyfinKit
 import Testing
-import VideoLibrary
+@testable import VideoLibrary
 @testable import VideoPlayback
 
 struct PlaybackURLTests {

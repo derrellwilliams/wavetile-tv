@@ -50,7 +50,7 @@ nonisolated enum LetterboxdImport {
             default: result.watchlist = Set(try rows(csv, movies: movies, field: "Date").keys)
             }
         }
-        if !diary.isEmpty { result.history = (result.history ?? [:]).merging(diary) { _, date in date } }
+        if !diary.isEmpty { result.history = (result.history ?? [:]).merging(diary) { max($0, $1) } }
         return result
     }
 
@@ -109,18 +109,29 @@ nonisolated enum LetterboxdImport {
             ratings[title, default: [:]][year] = max(raw, ratings[title]?[year] ?? "")
         }
         guard !quoted, let header, header.contains(column), header.contains("Name"), header.contains("Year") else { throw Failure.invalid }
-        var result: [String: String] = [:]
-        var conflicts = Set<String>()
+        // Exact years claim films first; a ±1-year match only takes a film nobody else claims.
+        var claims: [(id: String, film: String, score: String, exact: Bool)] = []
         for movie in movies where movie.kind == .movie {
             guard let id = movie.tmdb, let year = movie.year, (1870...2200).contains(year) else { continue }
             let names = Set([movie.name, movie.originalTitle].compactMap { $0 }.map(normalize))
             guard names.isDisjoint(with: ambiguous) else { continue }
-            let choices = names.flatMap { Array((ratings[$0] ?? [:]).map { (year: $0.key, score: $0.value) }) }
+            let choices = names.flatMap { name in
+                (ratings[name] ?? [:]).map { (film: "\(name)\u{1f}\($0.key)", year: $0.key, score: $0.value) }
+            }
             let exact = choices.filter { $0.year == year }
             let candidates = exact.isEmpty && choices.count == 1 ? choices.filter { abs(year - $0.year) == 1 } : exact
-            guard candidates.count == 1, let score = candidates.first?.score else { continue }
-            if let old = result[id], old != score { conflicts.insert(id) }
-            result[id] = score
+            guard candidates.count == 1, let pick = candidates.first else { continue }
+            claims.append((id: id, film: pick.film, score: pick.score, exact: !exact.isEmpty))
+        }
+        let exactFilms = Set(claims.filter { $0.exact }.map { $0.film })
+        var fallbackIDs: [String: Set<String>] = [:]
+        for claim in claims where !claim.exact { fallbackIDs[claim.film, default: []].insert(claim.id) }
+        var result: [String: String] = [:]
+        var conflicts = Set<String>()
+        for claim in claims {
+            if !claim.exact, exactFilms.contains(claim.film) || (fallbackIDs[claim.film]?.count ?? 0) > 1 { continue }
+            if let old = result[claim.id], old != claim.score { conflicts.insert(claim.id) }
+            result[claim.id] = claim.score
         }
         return result.filter { !conflicts.contains($0.key) }
     }

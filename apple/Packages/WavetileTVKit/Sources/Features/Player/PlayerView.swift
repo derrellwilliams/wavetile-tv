@@ -4,6 +4,7 @@ import DesignSystem
 import SwiftUI
 import UIKit
 import VideoDownloads
+import VideoLibrary
 import VideoPlayback
 
 /// The full-screen player's backdrop: black, with Wavetile's loading mark or an error in its type.

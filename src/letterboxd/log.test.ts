@@ -49,6 +49,15 @@ describe("match", () => {
     expect(byItem.has("b")).toBe(false);
     expect(missing.map((f) => f.uri)).toEqual(["u1"]);
   });
+  it("never gives one logged film to two library movies through the ±1 year", () => {
+    const log = [film("Night", 2000, "u1"), film("Day", 2001, "u2")];
+    const lib = [movie("a", "Night", 2000), movie("b", "Night", 2001), movie("c", "Day", 2000), movie("d", "Day", 2002)];
+    const { byItem } = matchLibrary(log, lib);
+    expect(byItem.get("a")?.uri).toBe("u1");
+    expect(byItem.has("b")).toBe(false);
+    expect(byItem.has("c")).toBe(false);
+    expect(byItem.has("d")).toBe(false);
+  });
 });
 
 const dir = "scratch/export-2026-11-11";

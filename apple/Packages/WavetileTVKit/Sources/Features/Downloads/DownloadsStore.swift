@@ -153,7 +153,6 @@ final class DownloadsStore {
         folder.writeCues(cues, itemID: item.id, index: track.index)
         guard !folder.readCues(itemID: item.id, index: track.index).isEmpty else { return false }
         update(item.id) {
-            $0.item = item
             $0.subtitles.removeAll { $0.index == track.index }
             $0.subtitles.append(track)
         }

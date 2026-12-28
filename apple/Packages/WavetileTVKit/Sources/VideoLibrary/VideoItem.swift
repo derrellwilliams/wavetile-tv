@@ -100,6 +100,8 @@ public struct VideoItem: Identifiable, Hashable, Sendable, Codable {
     public let versionCount: Int
     /// Chapter marks, in order (detail pages only).
     public let chapters: [Chapter]
+    /// Scrub thumbnail layout for each version ID, the size nearest 320 wide (detail pages only).
+    public let trickplay: [String: TrickInfo]
 
     static let maxName = 200, maxOverview = 2000, maxList = 40
 
@@ -174,6 +176,16 @@ public struct VideoItem: Identifiable, Hashable, Sendable, Codable {
         subtitles = SubtitleTrack.from(dto.mediaSources?.first?.mediaStreams ?? [])
         versionCount = min(dto.mediaSources?.count ?? 0, 20)
         chapters = Chapter.from(dto.chapters ?? [])
+        var tricks: [String: TrickInfo] = [:]
+        for (version, sizes) in (dto.trickplay ?? [:]).prefix(Self.maxList) {
+            guard let version = Checked.id(version) else { continue }
+            let checked = sizes.values.prefix(10).compactMap {
+                TrickInfo(width: $0.width, height: $0.height, tileWidth: $0.tileWidth, tileHeight: $0.tileHeight,
+                          count: $0.thumbnailCount, interval: $0.interval)
+            }
+            if let best = TrickInfo.pick(checked, wanted: 320) { tricks[version] = best }
+        }
+        trickplay = tricks
     }
 
     /// The name a tile leads with: an episode's show.
@@ -272,6 +284,7 @@ public struct VideoItem: Identifiable, Hashable, Sendable, Codable {
                 && indexes.insert($0.index).inserted
         }
         versionCount = 0
+        trickplay = [:]
         var starts = Set<Double>()
         chapters = (try c.decodeIfPresent([Chapter].self, forKey: .chapters) ?? []).prefix(200).filter {
             (0...100_000_000).contains($0.start) && $0.name.count <= 80 && starts.insert($0.start).inserted

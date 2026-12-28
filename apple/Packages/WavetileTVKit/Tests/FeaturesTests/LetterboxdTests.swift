@@ -18,6 +18,22 @@ import VideoLibrary
         #expect(try LetterboxdImport.match(csv + "\n\"Amelie, Part One\",1980,3\n", movies: [movie]).isEmpty)
     }
 
+    @Test func nearYearNeverTakesAClaimedFilm() throws {
+        func movie(_ letter: Character, _ name: String, _ year: Int, _ tmdb: String) throws -> VideoItem {
+            var dto = BaseItemDto()
+            dto.id = String(repeating: letter, count: 32)
+            dto.name = name
+            dto.type = .movie
+            dto.productionYear = year
+            dto.providerIDs = ["Tmdb": tmdb]
+            return try #require(VideoItem(dto))
+        }
+        let movies = [try movie("a", "Night", 2000, "1"), try movie("b", "Night", 2001, "2"),
+                      try movie("c", "Day", 2000, "3"), try movie("d", "Day", 2002, "4")]
+        let csv = "Name,Year,Rating\nNight,2000,4\nDay,2001,3"
+        #expect(try LetterboxdImport.match(csv, movies: movies) == ["1": 4])
+    }
+
     @Test func zippedExportAndAlternateTitle() async throws {
         // Synthetic compressed ratings.csv with one row (Original, 2000, 3.5).
         let data = try #require(Data(base64Encoded: "UEsDBBQAAAAIAM9DnF0eb+q2JQAAACMAAAALAAAAcmF0aW5ncy5jc3bzS8xN1YlMTSzSCUosycxL5/IvykzPzEvM0TEyMDDQMdYz5QIAUEsBAhQDFAAAAAgAz0OcXR5v6rYlAAAAIwAAAAsAAAAAAAAAAAAAAIABAAAAAHJhdGluZ3MuY3N2UEsFBgAAAAABAAEAOQAAAE4AAAAAAA=="))

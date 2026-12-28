@@ -258,6 +258,8 @@ final class LetterboxdStore {
         UserDefaults.standard.set(pauseUntil, forKey: key + ".pause")
     }
 
+    private static let maxSharedScores = 19000
+
     private func saveScores() {
         UserDefaults.standard.set(try? JSONEncoder().encode(scores), forKey: key + ".scores")
     }
@@ -268,8 +270,12 @@ final class LetterboxdStore {
         do {
             let prefs = try await api.customPreferences(id: Self.record)
             guard !Task.isCancelled, !signedOut else { return }
+            // A list this client can't read (malformed or too long) is never overwritten:
+            // other devices' scores would be lost.
+            var scoresReadable = prefs["lbScores"] == nil
             if let raw = prefs["lbScores"], raw.utf8.count <= 2000000,
                let rows = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [[Any]], rows.count <= 20000 {
+                scoresReadable = true
                 for row in rows where row.count == 4 {
                     guard let id = row[0] as? String, id.wholeMatch(of: /[1-9][0-9]{0,8}/) != nil,
                           let rating = row[1] as? Double, (0.5...5).contains(rating),
@@ -300,17 +306,23 @@ final class LetterboxdStore {
                     changes["lbHistory"] = String(decoding: try JSONEncoder().encode(savedHistory), as: UTF8.self)
                     changes["lbMine"] = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
                 }
-                if dirty {
-                    let rows: [[Any]] = scores.compactMap { id, entry in
-                        guard let rating = entry.rating else { return nil }
-                        return [id, rating, NSNull(), entry.at]
-                    }
+                if dirty && scoresReadable && !ids.isEmpty {
+                    // Only library films, newest first, kept under every client's 20000-row limit.
+                    let library = Set(ids)
+                    let rows: [[Any]] = scores
+                        .compactMap { id, entry in entry.rating.map { (id: id, rating: $0, at: entry.at) } }
+                        .filter { library.contains($0.id) }
+                        .sorted { $0.at > $1.at }
+                        .prefix(Self.maxSharedScores)
+                        .map { [$0.id, $0.rating, NSNull(), $0.at] }
                     changes["lbScores"] = String(decoding: try JSONSerialization.data(withJSONObject: rows), as: UTF8.self)
                 }
-                try await api.mergeCustomPreferences(changes, id: Self.record)
+                if !changes.isEmpty { try await api.mergeCustomPreferences(changes, id: Self.record) }
                 guard !signedOut else { return }
-                dirty = false
-                UserDefaults.standard.set(false, forKey: key + ".dirty")
+                if changes["lbScores"] != nil {
+                    dirty = false
+                    UserDefaults.standard.set(false, forKey: key + ".dirty")
+                }
                 if sendingImport && history == savedHistory && mine == snapshot {
                     unsavedImport = false
                     UserDefaults.standard.set(false, forKey: key + ".pending")

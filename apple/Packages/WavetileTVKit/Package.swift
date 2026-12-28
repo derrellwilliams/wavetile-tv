@@ -78,7 +78,7 @@ let package = Package(
         ),
         .testTarget(
             name: "VideoPlaybackTests",
-            dependencies: ["VideoPlayback", "JellyfinKit"],
+            dependencies: ["VideoPlayback", "VideoLibrary", "JellyfinKit"],
             swiftSettings: serviceSettings
         ),
         .testTarget(

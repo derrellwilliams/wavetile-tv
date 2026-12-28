@@ -13,9 +13,9 @@ permissions:
   contents: read
 jobs:
   secrets:
-    uses: derrellwilliams/shared-workflows/.github/workflows/secrets.yml@main
+    uses: derrellwilliams/shared-workflows/.github/workflows/secrets.yml@75955f917a421cf1c548ade0bea1a4f6db147a19 # main 2026-12-28
   web:
-    uses: derrellwilliams/shared-workflows/.github/workflows/node.yml@main
+    uses: derrellwilliams/shared-workflows/.github/workflows/node.yml@75955f917a421cf1c548ade0bea1a4f6db147a19 # main 2026-12-28
     with:
       node-version: "26"
       run: |
@@ -68,7 +68,7 @@ jobs:
   # Merges Dependabot and `automerge`-labelled PRs once everything above passed.
   automerge:
     needs: [secrets, web, apple]
-    uses: derrellwilliams/shared-workflows/.github/workflows/automerge.yml@main
+    uses: derrellwilliams/shared-workflows/.github/workflows/automerge.yml@75955f917a421cf1c548ade0bea1a4f6db147a19 # main 2026-12-28
     permissions:
       contents: write
       pull-requests: write

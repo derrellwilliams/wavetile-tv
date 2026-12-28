@@ -1,6 +1,7 @@
 #if os(iOS)
 import JellyfinKit
 import UIKit
+import VideoLibrary
 import VideoPlayback
 
 /// The server's scrub thumbnails for one stream: fetches tile sheets as needed, keeps the last
@@ -13,7 +14,10 @@ final class ScrubThumbnails {
     private let versionID: String
     let info: TrickInfo
     private var sheets: [(index: Int, image: CGImage)] = []
-    private var failed: Set<Int> = []
+    /// When each sheet last failed. A failure can be a passing network drop, so it's tried again
+    /// after a pause rather than given up on for the rest of the film.
+    private var failed: [Int: Date] = [:]
+    private static let retryAfter: TimeInterval = 15
     private var pending: [Int: Task<CGImage?, Never>] = [:]
 
     init(api: LibraryClient, itemID: String, versionID: String, info: TrickInfo) {
@@ -35,7 +39,7 @@ final class ScrubThumbnails {
 
     private func sheet(_ index: Int) async -> CGImage? {
         if let hit = sheets.first(where: { $0.index == index }) { return hit.image }
-        guard !failed.contains(index) else { return nil }
+        if let at = failed[index], Date().timeIntervalSince(at) < Self.retryAfter { return nil }
         if let task = pending[index] { return await task.value }
         let api = api, itemID = itemID, versionID = versionID, info = info
         let task = Task<CGImage?, Never> {
@@ -46,9 +50,10 @@ final class ScrubThumbnails {
         let image = await task.value
         pending[index] = nil
         guard let image else {
-            failed.insert(index)
+            failed[index] = Date()
             return nil
         }
+        failed[index] = nil
         // A 320-wide sheet of 10×10 is about 23 MB decoded: keep two (scrubbing rarely spans more).
         sheets.removeAll { $0.index == index }
         sheets.append((index, image))
