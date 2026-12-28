@@ -66,6 +66,8 @@ struct TintedBarIcon: View {
     @Environment(\.barItemIsStandard) private var isStandard
     let title: String
     let glyph: Glyph
+    /// Drawn instead of the glyph (the download ring).
+    private var custom: AnyView?
     /// Just the icon on a plain 44pt square, for drawing it outside the bar (the system Back).
     /// It's drawn as this view, not by reading `icon` off a bare instance: the environment
     /// (theme, enabled) is only read once the view is installed, and a bare instance reads the defaults.
@@ -77,11 +79,18 @@ struct TintedBarIcon: View {
         self.plain = plain
     }
 
+    /// A drawn icon in place of a glyph, in the accent.
+    init(_ title: String, icon: some View) {
+        self.title = title
+        glyph = .more
+        custom = AnyView(icon)
+    }
+
     var body: some View {
         if plain {
             icon
         } else if isStandard {
-            Label(title, glyph: glyph)
+            if let custom { Label { Text(title) } icon: { custom } } else { Label(title, glyph: glyph) }
         } else {
             icon
                 // In a group, the group's capsule is the button.
@@ -90,7 +99,9 @@ struct TintedBarIcon: View {
     }
 
     private var icon: some View {
-        glyph.image
+        Group {
+            if let custom { custom } else { glyph.image }
+        }
             .foregroundStyle(theme.palette.accent)
             // In a capsule, the plain button style and `DimmingMenuStyle` dim each item.
             .opacity(isEnabled || inGroup ? 1 : 0.4)

@@ -2,6 +2,7 @@ import AVKit
 import DesignSystem
 import SwiftUI
 import UIKit
+import VideoDownloads
 
 /// The full-screen player's backdrop: black, with Wavetile's loading mark or an error in its type.
 /// Apple's player is presented over it once there's something to play.
@@ -12,7 +13,7 @@ struct PlayerScreen: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            SystemPlayerHost(presentation: model.presentation, showsPlayer: model.plan != nil && model.errorMessage == nil, tint: UIColor(theme.palette.accent))
+            SystemPlayerHost(presentation: model.presentation, showsPlayer: model.isReady && model.errorMessage == nil, tint: UIColor(theme.palette.accent))
                 .frame(width: 0, height: 0)
             if model.isLoading { LoadingMark() }
             if let message = model.errorMessage {
@@ -27,7 +28,7 @@ struct PlayerScreen: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            if model.plan == nil || model.errorMessage != nil {
+            if !model.isReady || model.errorMessage != nil {
                 GlyphButton("Close", glyph: .close) { model.close() }
                     .padding(theme.spacing.screenInset)
             }
@@ -76,8 +77,8 @@ final class PlayerPresentation: NSObject, AVPlayerViewControllerDelegate {
             let controller = self.controller ?? makeController(tint: tint)
             if controller.presentingViewController == nil, !isInPictureInPicture {
                 // After this update: presenting during one is refused.
-                Task { @MainActor in
-                    guard controller.presentingViewController == nil, host.view.window != nil else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, controller.presentingViewController == nil, host.view.window != nil else { return }
                     host.present(controller, animated: pendingRestore != nil) { [weak self] in
                         self?.pendingRestore?(true)
                         self?.pendingRestore = nil
@@ -115,6 +116,43 @@ final class PlayerPresentation: NSObject, AVPlayerViewControllerDelegate {
 
     private var skipButton: UIButton?
     private var tint: UIColor = .white
+    private var captionLabel: UILabel?
+
+    /// A download's subtitle line, over the video and under Apple's controls. Nil hides it.
+    func setCaption(_ text: String?) {
+        guard let text else {
+            captionLabel?.isHidden = true
+            return
+        }
+        // Until Apple's player is up there's nowhere to draw it; the next update tries again.
+        guard let overlay = controller?.contentOverlayView else { return }
+        let label = captionLabel ?? makeCaptionLabel(in: overlay)
+        if label.text != text { label.text = text }
+        label.isHidden = false
+    }
+
+    private func makeCaptionLabel(in overlay: UIView) -> UILabel {
+        let label = UILabel()
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.font = BrandFont.uiFont(.title2, weight: .regular)
+        label.adjustsFontForContentSizeCategory = true
+        // The Dark theme's tan, never white, with a shadow so it reads on a bright picture.
+        label.textColor = UIColor(Theme.dark.palette.textPrimary)
+        label.layer.shadowColor = UIColor.black.cgColor
+        label.layer.shadowOpacity = 0.9
+        label.layer.shadowRadius = 3
+        label.layer.shadowOffset = .zero
+        label.translatesAutoresizingMaskIntoConstraints = false
+        overlay.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            label.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, multiplier: 0.8),
+            label.bottomAnchor.constraint(equalTo: overlay.safeAreaLayoutGuide.bottomAnchor, constant: -24),
+        ])
+        captionLabel = label
+        return label
+    }
 
     /// Done with the film: Picture in Picture ends too.
     func reset() {
@@ -123,6 +161,7 @@ final class PlayerPresentation: NSObject, AVPlayerViewControllerDelegate {
             controller.dismiss(animated: false) { [weak self] in self?.dismissing = false }
         }
         controller = nil
+        captionLabel = nil
         isInPictureInPicture = false
         pendingRestore = nil
     }
@@ -191,9 +230,15 @@ public enum OrientationLock {
     }
 }
 
-/// Tells the system which way the app may turn (`OrientationLock`).
+/// Tells the system which way the app may turn (`OrientationLock`), and hands over finished
+/// background downloads when iOS relaunches the app for them.
 public final class AppDelegate: NSObject, UIApplicationDelegate {
     public func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         OrientationLock.mask
+    }
+
+    public func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        nonisolated(unsafe) let completion = completionHandler
+        BackgroundSessionEvents.store(identifier) { DispatchQueue.main.async { completion() } }
     }
 }

@@ -18,15 +18,19 @@ public final class AppModel {
         let library: LibraryStore
         let home: HomeModel
         let player: PlayerModel
+        let downloads: DownloadsStore
 
         init(session: ServerSession, library: LibraryStore) {
             self.session = session
             self.library = library
             let home = HomeModel(store: library)
             self.home = home
-            player = PlayerModel(store: library)
+            let downloads = DownloadsStore(session: session, api: library.api)
+            self.downloads = downloads
+            player = PlayerModel(store: library, downloads: downloads)
             // Shelves catch up with what was just watched.
             player.onClose = { Task { await home.load() } }
+            Connectivity.shared.onNetworkChange = { [weak downloads] strict in await downloads?.networkChanged(strict: strict) }
         }
     }
 
@@ -127,7 +131,10 @@ public final class AppModel {
     public func signOut() {
         guard case let .signedIn(account) = phase else { return }
         Connectivity.shared.server = nil
+        Connectivity.shared.onNetworkChange = nil
         account.player.close()
+        // Downloads belong to this account.
+        account.downloads.signOut()
         // The cached library belongs to this account too.
         account.library.cache.clear()
         // Artwork belongs to this account; don't leave it on disk.
@@ -161,7 +168,10 @@ extension AppModel {
         model.phase = signedIn
             ? .signedIn(SignedIn(session: previewSession, library: LibraryStore(session: previewSession, token: "", auth: model.auth)))
             : .signedOut
-        if case let .signedIn(account) = model.phase { account.home.useSample() }
+        if case let .signedIn(account) = model.phase {
+            account.home.useSample()
+            account.downloads.isSample = true
+        }
         return model
     }
 }

@@ -227,6 +227,8 @@ public struct Theme: Sendable, Identifiable, Hashable {
         public var compactDownloadMarkIcon: CGFloat = 8
         /// The download icon at the end of a track row, and the saved and download marks in episode rows.
         public var rowStatusIcon: CGFloat = 16
+        /// The stroke of a download's progress ring.
+        public var ringWidth: CGFloat = 2.5
         /// The play/pause glyph in a small tinted pill (episode rows).
         public var pillIcon: CGFloat = 12
         /// The progress bar beside it, for an episode in progress.

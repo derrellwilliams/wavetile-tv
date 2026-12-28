@@ -1,5 +1,6 @@
 import DesignSystem
 import SwiftUI
+import VideoDownloads
 import VideoLibrary
 
 /// A movie, show, episode or collection: the backdrop edge to edge, the title block and Play,
@@ -7,6 +8,7 @@ import VideoLibrary
 struct ItemDetailView: View {
     @Environment(\.theme) private var theme
     @Environment(LibraryStore.self) private var store
+    @Environment(DownloadsStore.self) private var downloads
     @Environment(\.actions) private var actions
     @State private var model: ItemDetailModel?
     let item: VideoItem
@@ -64,6 +66,9 @@ struct ItemDetailView: View {
         }
         .detailPageChrome(bleedsWhenWide: false)
         .detailBarButtons {
+            if item.isPlayable {
+                DownloadBarButton(item: item)
+            }
             if item.kind != .season {
                 Button { toggle { try await store.setFavorite(item, !item.isFavorite) } } label: {
                     TintedBarIcon(item.isFavorite ? "Remove from Favorites" : "Add to Favorites", glyph: item.isFavorite ? .favoriteFilled : .favorite)
@@ -79,7 +84,7 @@ struct ItemDetailView: View {
                 .requiresServer()
             }
             if item.kind == .series || item.progress != nil {
-                moreMenu(item)
+                moreMenu(item, model: model)
             }
         }
         .task {
@@ -121,11 +126,28 @@ struct ItemDetailView: View {
         return "Play"
     }
 
-    private func moreMenu(_ item: VideoItem) -> some View {
+    private func moreMenu(_ item: VideoItem, model: ItemDetailModel) -> some View {
         Menu {
             if item.kind == .series {
                 let isKids = store.kids.isKids(item)
                 Button(isKids ? "Remove from Kids" : "Add to Kids", glyph: .kids) { store.kids.set(item, kids: !isKids) }
+                Section("Download") {
+                    if !model.episodes.isEmpty {
+                        let season = model.seasons.first { $0.id == model.selectedSeasonID }?.name ?? "Season"
+                        Button("Download \(season)", glyph: .download) {
+                            download { _ = try await downloads.download(model.episodes, onlyUnwatched: false) }
+                        }
+                        .requiresServer()
+                    }
+                    Button("Download Unwatched Episodes", glyph: .download) {
+                        download { _ = try await downloads.downloadUnwatched(seriesID: item.id) }
+                    }
+                    .requiresServer()
+                    let saved = downloads.episodes(ofShow: item.id)
+                    if !saved.isEmpty {
+                        Button("Remove \(saved.count) Downloaded", glyph: .trash, role: .destructive) { downloads.remove(saved.map(\.id)) }
+                    }
+                }
             }
             if item.progress != nil {
                 Button("Remove from Up Next", glyph: .close) { toggle { try await store.clearProgress(item) } }
@@ -135,6 +157,12 @@ struct ItemDetailView: View {
             TintedBarIcon("More", glyph: .more)
         }
         .accessibilityLabel("More")
+    }
+
+    private func download(_ work: @escaping () async throws -> Void) {
+        Task {
+            do { try await work() } catch { actions.showError(error.localizedDescription) }
+        }
     }
 
     private func toggle(_ work: @escaping () async throws -> Void) {
@@ -186,6 +214,7 @@ private struct SeasonSection: View {
 struct EpisodeRow: View {
     @Environment(\.theme) private var theme
     @Environment(LibraryStore.self) private var store
+    @Environment(DownloadsStore.self) private var downloads
     @Environment(\.actions) private var actions
     let episode: VideoItem
 
@@ -201,9 +230,16 @@ struct EpisodeRow: View {
                         .textStyle(.itemTitle)
                         .foregroundStyle(theme.palette.textPrimary)
                         .lineLimit(2)
-                    Text([episode.episodeCode, episode.minutes.map(VideoItem.runtime)].compactMap(\.self).joined(separator: " · "))
-                        .textStyle(.itemMetadata)
-                        .foregroundStyle(theme.palette.textSecondary)
+                    HStack(alignment: .center, spacing: theme.spacing.xs) {
+                        Text([episode.episodeCode, episode.minutes.map(VideoItem.runtime)].compactMap(\.self).joined(separator: " · "))
+                            .textStyle(.itemMetadata)
+                            .foregroundStyle(theme.palette.textSecondary)
+                        if let record = downloads.record(episode.id) {
+                            DownloadIcon(state: DownloadIndicator(record), size: theme.artwork.rowStatusIcon)
+                                .foregroundStyle(theme.palette.accent)
+                                .accessibilityLabel(DownloadStatus.title(record))
+                        }
+                    }
                     if let overview = episode.overview {
                         Text(overview)
                             .textStyle(.caption)

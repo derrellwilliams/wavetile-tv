@@ -84,4 +84,5 @@ schemes:
         - package: WavetileTVKit/JellyfinKitTests
         - package: WavetileTVKit/VideoLibraryTests
         - package: WavetileTVKit/VideoPlaybackTests
+        - package: WavetileTVKit/VideoDownloadsTests
         - package: WavetileTVKit/FeaturesTests

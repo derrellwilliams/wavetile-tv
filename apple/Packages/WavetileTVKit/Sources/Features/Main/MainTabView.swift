@@ -24,9 +24,10 @@ struct MainTabView: View {
         SideDrawer(isOpen: $showSettings, edgeSwipeEnabled: atRoot[selection, default: true]) {
             tabs.environment(\.actions, actions)
         } drawer: {
-            SettingsDrawer(app: app, session: signedIn.session)
+            SettingsDrawer(app: app, session: signedIn.session, downloads: signedIn.downloads)
         }
         .environment(signedIn.library)
+        .environment(signedIn.downloads)
         .environment(Connectivity.shared)
         .debugGridOverlay()
         .fullScreenCover(isPresented: Binding(get: { signedIn.player.showsBackdrop }, set: { if !$0, !signedIn.player.isInPictureInPicture { signedIn.player.close() } })) {
@@ -46,6 +47,10 @@ struct MainTabView: View {
         }
         .task(id: scenePhase == .active) {
             if scenePhase == .active { await signedIn.library.loadAccount() }
+        }
+        // Back online or back in the app: start waiting downloads and send offline progress.
+        .task(id: [scenePhase == .active, Connectivity.shared.isOnline]) {
+            if scenePhase == .active, Connectivity.shared.isOnline { await signedIn.downloads.wake() }
         }
     }
 
@@ -70,7 +75,8 @@ struct MainTabView: View {
                 tabLabel("Kids", glyph: .kids)
             }
             Tab(value: .downloaded) {
-                upcoming("Downloaded", "What you can watch without a connection.", tab: .downloaded)
+                DownloadedView(path: path(.downloaded), reselects: reselects[.downloaded, default: 0])
+                    .environment(\.tabRootReporter, reporter(for: .downloaded))
             } label: {
                 tabLabel("Downloads", glyph: .downloads)
             }
@@ -86,11 +92,6 @@ struct MainTabView: View {
 
     private func path(_ tab: AppTab) -> Binding<NavigationPath> {
         Binding(get: { paths[tab] ?? NavigationPath() }, set: { paths[tab] = $0 })
-    }
-
-    private func upcoming(_ title: String, _ message: String, tab: AppTab) -> some View {
-        UpcomingTab(title: title, message: message)
-            .environment(\.tabRootReporter, reporter(for: tab))
     }
 
     /// The tab selection; TabView sets it again when the selected tab is tapped, which
@@ -117,25 +118,6 @@ struct MainTabView: View {
 
     private func reporter(for tab: AppTab) -> TabRootReporter {
         TabRootReporter { isRoot in atRoot[tab] = isRoot }
-    }
-}
-
-/// A tab whose screens aren't built yet: its title and what it will hold.
-private struct UpcomingTab: View {
-    @Environment(\.theme) private var theme
-    let title: String
-    let message: String
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                EmptyPrompt("Not Built Yet", message: message)
-                    .padding(.top, theme.grid.headSpace)
-            }
-            .themedBackground()
-            .navigationTitle(title)
-            .tabRootChrome()
-        }
     }
 }
 

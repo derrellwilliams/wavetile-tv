@@ -8,12 +8,14 @@ public struct LibraryClient: Sendable {
     package let client: JellyfinAPI.JellyfinClient
     private let authorization: SessionAuthorization?
     private let initialToken: String
+    private let identity: ClientIdentity
 
     public init(session: ServerSession, token: String, auth: AuthService) {
         self.session = session
         self.client = auth.makeClient(for: session.serverURL, token: token)
         authorization = auth.authorization
         initialToken = token
+        identity = auth.identity
     }
 
     /// This device's ID as the server knows it (stream addresses carry it).
@@ -25,6 +27,17 @@ public struct LibraryClient: Sendable {
         guard await ServerIdentity.shared.confirmToken(to: session.serverURL) else { return nil }
         let token = authorization?.token ?? initialToken
         return token.isEmpty ? nil : token
+    }
+
+    /// `Authorization: MediaBrowser ...` with the token, for a transfer the SDK doesn't run (a
+    /// download), or nil until the server has proved itself. A header keeps the token out of the
+    /// address, so it never lands in server logs or the system's transfer records.
+    package func mediaHeaders() async -> [String: String]? {
+        guard let token = await mediaToken() else { return nil }
+        func quote(_ value: String) -> String { "\"\(value.replacingOccurrences(of: "\"", with: ""))\"" }
+        let value = "MediaBrowser Client=\(quote(identity.clientName)), Device=\(quote(identity.deviceName)), "
+            + "DeviceId=\(quote(identity.deviceID)), Version=\(quote(identity.version)), Token=\(quote(token))"
+        return ["Authorization": value]
     }
 
     /// Checks credentials after a media failure; only a server 401 triggers recovery.

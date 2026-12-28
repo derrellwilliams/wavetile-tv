@@ -1,5 +1,6 @@
 import DesignSystem
 import SwiftUI
+import VideoDownloads
 import VideoLibrary
 
 /// Every browse destination, shared by the Home, Library, Kids and Search stacks.
@@ -66,6 +67,7 @@ extension View {
 struct ItemLink: View {
     enum Shape { case poster, still }
     @Environment(LibraryStore.self) private var store
+    @Environment(DownloadsStore.self) private var downloads
     let item: VideoItem
     var shape: Shape = .poster
 
@@ -76,12 +78,38 @@ struct ItemLink: View {
             case .poster:
                 PosterTile(title: item.title, detail: item.detail, artwork: store.artwork(item.poster ?? item.still, maxPixelWidth: ArtPixels.poster))
                     .overlay(alignment: .topTrailing) { WatchedMark(item: item) }
+                    .overlay(alignment: .topLeading) { if available { DownloadedMark() } }
             case .still:
                 StillTile(title: item.title, detail: item.detail, artwork: store.artwork(item.still ?? item.poster, maxPixelWidth: ArtPixels.still), progress: item.progress)
+                    .overlay(alignment: .topLeading) { if available { DownloadedMark() } }
             }
         }
         .buttonStyle(.plain)
+        .offlineDimmed(available: available)
         .itemMenu(item)
+    }
+}
+
+extension ItemLink {
+    /// Something of it plays offline: the film or episode, or one of the show's episodes.
+    fileprivate var available: Bool {
+        item.kind == .series ? downloads.records.contains { $0.isFinished && $0.item.seriesID == item.id } : downloads.isDownloaded(item.id)
+    }
+}
+
+/// The download mark on artwork that plays offline: the tan check on a dark disc.
+struct DownloadedMark: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Glyph.downloaded.image
+            .resizable()
+            .frame(width: theme.artwork.downloadMarkIcon, height: theme.artwork.downloadMarkIcon)
+            .foregroundStyle(theme.palette.downloadMarkIcon)
+            .frame(width: theme.artwork.downloadMark, height: theme.artwork.downloadMark)
+            .background(theme.palette.downloadMark, in: .circle)
+            .padding(theme.spacing.xs)
+            .accessibilityLabel("Downloaded")
     }
 }
 
@@ -105,7 +133,7 @@ struct WatchedMark: View {
 }
 
 extension View {
-    /// The long-press menu: Play, Favorite, Watched, Remove from Up Next.
+    /// The long-press menu: Play, Favorite, Watched, Remove from Up Next, Download.
     func itemMenu(_ item: VideoItem) -> some View {
         modifier(ItemMenu(item: item))
     }
@@ -113,6 +141,7 @@ extension View {
 
 private struct ItemMenu: ViewModifier {
     @Environment(LibraryStore.self) private var store
+    @Environment(DownloadsStore.self) private var downloads
     @Environment(\.actions) private var actions
     let item: VideoItem
 
@@ -139,12 +168,33 @@ private struct ItemMenu: ViewModifier {
                 }
                 .requiresServer()
             }
+            downloadItems
+        }
+    }
+
+    @ViewBuilder private var downloadItems: some View {
+        if item.isPlayable {
+            if let record = downloads.record(item.id) {
+                Button(record.isFinished ? "Remove Download" : "Cancel Download", glyph: .trash, role: .destructive) { downloads.remove(item.id) }
+            } else {
+                Button("Download", glyph: .download) { download { try await downloads.download(item) } }
+                    .requiresServer()
+            }
+        } else if item.kind == .series {
+            Button("Download Unwatched Episodes", glyph: .download) { download { try await downloads.downloadUnwatched(seriesID: item.id) } }
+                .requiresServer()
         }
     }
 
     private func run(_ work: @escaping () async throws -> Void) {
         Task {
             do { try await work() } catch { actions.showError("Couldn’t reach your server. Try again in a moment.") }
+        }
+    }
+
+    private func download(_ work: @escaping () async throws -> Void) {
+        Task {
+            do { try await work() } catch { actions.showError(error.localizedDescription) }
         }
     }
 }
