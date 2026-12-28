@@ -25,7 +25,7 @@ let package = Package(
         .package(url: "https://github.com/jellyfin/jellyfin-sdk-swift.git", from: "3.4.0"),
         // The SDK's HTTP layer; JellyfinKit adds a request hook (`ServerIdentityCheck`).
         .package(url: "https://github.com/kean/Get", from: "2.1.6"),
-        .package(url: "https://github.com/weichsel/ZIPFoundation.git", exact: "0.9.20"),
+        .package(url: "https://github.com/weichsel/ZIPFoundation.git", exact: "0.9.21"),
         .package(url: "https://github.com/kean/Nuke.git", from: "13.2.3"),
     ],
     targets: [
