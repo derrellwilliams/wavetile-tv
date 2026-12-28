@@ -51,6 +51,9 @@ final class PlayerModel {
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var lastReport = Date.distantPast
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var jumpObserver: NSObjectProtocol?
+    /// Set once the start (and its resume seek) is done, so only the viewer's jumps show thumbnails.
+    @ObservationIgnored private var showsJumps = false
     /// Called after the player closes, so shelves catch up.
     @ObservationIgnored var onClose: () -> Void = {}
 
@@ -139,6 +142,9 @@ final class PlayerModel {
                 guard !Task.isCancelled, self.item?.id == item.id else { return }
                 let playingID = item.id
                 async let pendingMarkers = store.api.segments(itemID: playingID)
+                #if os(iOS)
+                async let pendingTrick = store.api.trickplay(itemID: playingID, versionID: plan.version.id)
+                #endif
                 let following = item.kind == .episode ? try? await store.api.episode(after: item) : nil
                 guard !Task.isCancelled, self.item?.id == item.id else { return }
                 if captionDelay != 0, let index = plan.subtitleIndex,
@@ -148,8 +154,14 @@ final class PlayerModel {
                     cues = fetched ?? []
                 }
                 let markers = await pendingMarkers
+                #if os(iOS)
+                let trick = await pendingTrick
+                #endif
                 guard !Task.isCancelled else { return }
                 self.plan = plan
+                #if os(iOS)
+                presentation.thumbnails = trick.map { ScrubThumbnails(api: store.api, itemID: playingID, versionID: plan.version.id, info: $0) }
+                #endif
                 segments = markers
                 next = following
                 begin(plan.url, item: item, at: seconds)
@@ -266,6 +278,15 @@ final class PlayerModel {
                 self?.finished()
             }
         }
+        #if os(iOS)
+        jumpObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: playerItem, queue: .main) { [weak self, weak playerItem] _ in
+            Task { @MainActor in
+                guard let self, let playerItem, self.showsJumps, self.player.currentItem === playerItem else { return }
+                let seconds = playerItem.currentTime().seconds
+                if seconds.isFinite { self.presentation.showThumbnail(at: seconds) }
+            }
+        }
+        #endif
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 1), queue: .main) { [weak self] time in
             Task { @MainActor in self?.tick(time.seconds) }
         }
@@ -291,6 +312,9 @@ final class PlayerModel {
                 guard player.currentItem === current else { return }
                 if playWhenReady { player.play() }
                 if let report = report(paused: !playWhenReady) { await store.api.reportStart(report) }
+                // The resume seek's own jump notice can still be on its way: let it pass first.
+                try? await Task.sleep(for: .seconds(1))
+                if player.currentItem === current { showsJumps = true }
             }
         case .failed:
             if let file = localFile, let copy = captionCopy {
@@ -463,6 +487,9 @@ final class PlayerModel {
         plan = nil
         localFile = nil
         presentation.setCaption(nil)
+        #if os(iOS)
+        presentation.thumbnails = nil
+        #endif
     }
 
     private func stopObserving() {
@@ -472,6 +499,9 @@ final class PlayerModel {
         captionObserver = nil
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
+        if let jumpObserver { NotificationCenter.default.removeObserver(jumpObserver) }
+        jumpObserver = nil
+        showsJumps = false
         statusObservation = nil
     }
 

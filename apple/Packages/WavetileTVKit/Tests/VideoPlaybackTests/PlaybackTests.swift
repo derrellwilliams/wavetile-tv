@@ -143,3 +143,34 @@ struct DownloadCaptionTests {
         #expect(DownloadCaptions.nativeIndex(track: tracks[1], original: tracks, languages: ["en"]) == nil)
     }
 }
+
+struct TrickplayTests {
+    private let info = TrickInfo(width: 320, height: 180, tileWidth: 10, tileHeight: 5, count: 120, interval: 10000)!
+
+    @Test func findsTheSheetAndSpotForAMoment() {
+        #expect(info.thumb(at: 0) == .init(sheet: 0, x: 0, y: 0))
+        #expect(info.thumb(at: 35) == .init(sheet: 0, x: 960, y: 0))
+        #expect(info.thumb(at: 125) == .init(sheet: 0, x: 640, y: 180))
+        #expect(info.thumb(at: 500) == .init(sheet: 1, x: 0, y: 0))
+        #expect(info.thumb(at: 99999) == .init(sheet: 2, x: 2880, y: 180)) // the last picture (119)
+        #expect(info.thumb(at: -5) == .init(sheet: 0, x: 0, y: 0))
+        #expect(info.thumb(at: .nan) == .init(sheet: 0, x: 0, y: 0))
+        #expect(info.thumb(at: .infinity) == .init(sheet: 0, x: 0, y: 0))
+        #expect(info.thumb(at: 1e300) == .init(sheet: 2, x: 2880, y: 180))
+    }
+
+    @Test func refusesNumbersOutOfRange() {
+        #expect(TrickInfo(width: 320, height: 180, tileWidth: 0, tileHeight: 10, count: 10, interval: 10000) == nil)
+        #expect(TrickInfo(width: 320, height: 180, tileWidth: 10, tileHeight: 10, count: 10, interval: 5) == nil)
+        #expect(TrickInfo(width: 9000, height: 180, tileWidth: 10, tileHeight: 10, count: 10, interval: 10000) == nil)
+        #expect(TrickInfo(width: nil, height: 180, tileWidth: 10, tileHeight: 10, count: 10, interval: 10000) == nil)
+    }
+
+    @Test func picksTheSizeNearestTheOneWanted() {
+        let small = TrickInfo(width: 160, height: 90, tileWidth: 10, tileHeight: 10, count: 10, interval: 10000)!
+        let large = TrickInfo(width: 320, height: 180, tileWidth: 10, tileHeight: 10, count: 10, interval: 10000)!
+        #expect(TrickInfo.pick([small, large], wanted: 300) == large)
+        #expect(TrickInfo.pick([small, large], wanted: 100) == small)
+        #expect(TrickInfo.pick([], wanted: 320) == nil)
+    }
+}

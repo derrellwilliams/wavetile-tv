@@ -4,6 +4,7 @@ import DesignSystem
 import SwiftUI
 import UIKit
 import VideoDownloads
+import VideoPlayback
 
 /// The full-screen player's backdrop: black, with Wavetile's loading mark or an error in its type.
 /// Apple's player is presented over it once there's something to play.
@@ -159,6 +160,72 @@ final class PlayerPresentation: NSObject, AVPlayerViewControllerDelegate {
         return label
     }
 
+    /// Scrub thumbnails for the stream playing, or nil without any.
+    var thumbnails: ScrubThumbnails? {
+        didSet { if thumbnails == nil { hideThumbnail() } }
+    }
+    private var thumbnailView: UIImageView?
+    private var thumbnailRequest = 0
+    private var lastJump = Date.distantPast
+    private var hideTask: Task<Void, Never>?
+
+    /// The player jumped (the viewer is scrubbing, or skipped): show where it landed, over the
+    /// video and under Apple's controls, until playback catches up.
+    func showThumbnail(at seconds: Double) {
+        guard let thumbnails, !isInPictureInPicture, let overlay = controller?.contentOverlayView else { return }
+        lastJump = Date()
+        thumbnailRequest += 1
+        let request = thumbnailRequest
+        Task { [weak self] in
+            guard let image = await thumbnails.image(at: seconds), let self, request == self.thumbnailRequest, self.thumbnails === thumbnails else { return }
+            let view = self.thumbnailView ?? self.makeThumbnailView(in: overlay, info: thumbnails.info)
+            view.image = image
+            view.isHidden = false
+            self.scheduleHide()
+        }
+    }
+
+    private func scheduleHide() {
+        hideTask?.cancel()
+        hideTask = Task { [weak self] in
+            // Up for a moment after the last jump, longer while the stream is still catching up.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard let self else { return }
+                let quiet = Date().timeIntervalSince(self.lastJump)
+                if quiet > 6 || (quiet > 0.8 && self.player.timeControlStatus != .waitingToPlayAtSpecifiedRate) { break }
+            }
+            guard !Task.isCancelled else { return }
+            self?.thumbnailView?.isHidden = true
+        }
+    }
+
+    private func hideThumbnail() {
+        hideTask?.cancel()
+        thumbnailRequest += 1
+        thumbnailView?.isHidden = true
+    }
+
+    private func makeThumbnailView(in overlay: UIView, info: TrickInfo) -> UIImageView {
+        let view = UIImageView()
+        view.contentMode = .scaleAspectFit
+        view.isAccessibilityElement = false
+        view.layer.shadowColor = UIColor.black.cgColor
+        view.layer.shadowOpacity = 0.6
+        view.layer.shadowRadius = 12
+        view.layer.shadowOffset = .zero
+        view.translatesAutoresizingMaskIntoConstraints = false
+        overlay.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            view.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
+            view.widthAnchor.constraint(equalTo: overlay.widthAnchor, multiplier: 0.36),
+            view.heightAnchor.constraint(equalTo: view.widthAnchor, multiplier: CGFloat(info.height) / CGFloat(info.width)),
+        ])
+        thumbnailView = view
+        return view
+    }
+
     /// Done with the film: Picture in Picture ends too.
     func reset() {
         if let controller, controller.presentingViewController != nil {
@@ -167,6 +234,8 @@ final class PlayerPresentation: NSObject, AVPlayerViewControllerDelegate {
         }
         controller = nil
         captionLabel = nil
+        thumbnails = nil
+        thumbnailView = nil
         isInPictureInPicture = false
         pendingRestore = nil
     }
@@ -194,6 +263,7 @@ final class PlayerPresentation: NSObject, AVPlayerViewControllerDelegate {
 
     func playerViewControllerWillStartPictureInPicture(_ controller: AVPlayerViewController) {
         isInPictureInPicture = true
+        hideThumbnail()
         onPictureInPicture(true)
     }
 
