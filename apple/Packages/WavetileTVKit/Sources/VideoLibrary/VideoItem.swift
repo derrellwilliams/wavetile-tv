@@ -265,9 +265,17 @@ public struct VideoItem: Identifiable, Hashable, Sendable, Codable {
         logo = try? c.decodeIfPresent(Art.self, forKey: .logo)
         people = []
         runTimeTicks = try c.decodeIfPresent(Int.self, forKey: .runTimeTicks)
-        subtitles = []
+        // Downloads retain these after relaunch, including with no server.
+        var indexes = Set<Int>()
+        subtitles = (try c.decodeIfPresent([SubtitleTrack].self, forKey: .subtitles) ?? []).prefix(100).filter {
+            (0...1000).contains($0.index) && $0.label.count <= 200 && ($0.language?.count ?? 0) <= 12
+                && indexes.insert($0.index).inserted
+        }
         versionCount = 0
-        chapters = []
+        var starts = Set<Double>()
+        chapters = (try c.decodeIfPresent([Chapter].self, forKey: .chapters) ?? []).prefix(200).filter {
+            (0...100_000_000).contains($0.start) && $0.name.count <= 80 && starts.insert($0.start).inserted
+        }.sorted { $0.start < $1.start }
     }
 }
 

@@ -87,6 +87,12 @@ public extension LibraryClient {
         return try Self.choose(reply, itemID: itemID, options: options, server: session.serverURL, token: token, deviceID: deviceID)
     }
 
+    /// Fetch available tracks only when the viewer opens streaming options.
+    func streamVersions(itemID: String, maxBitrate: Int) async throws -> [MediaVersion] {
+        let reply = try await playbackInfo(itemID: itemID, options: PlanOptions(maxBitrate: maxBitrate))
+        return Self.versions(reply)
+    }
+
     private func playbackInfo(itemID: String, options: PlanOptions) async throws -> PlaybackInfoResponse {
         let profile = AppleProfile.make(maxBitrate: options.maxBitrate)
         let body = PlaybackInfoDto(
@@ -105,7 +111,8 @@ public extension LibraryClient {
     /// Picks how to play from the server's answer (`choosePlan` in `src/player/playback.ts`).
     static func choose(_ reply: PlaybackInfoResponse, itemID: String, options: PlanOptions, server: URL, token: String, deviceID: String) throws -> PlaybackPlan {
         let versions = versions(reply)
-        guard let version = versions.first(where: { $0.id == options.versionID }) ?? versions.first else {
+        let selected = options.versionID.map { id in versions.first { $0.id == id } } ?? versions.first
+        guard let version = selected else {
             throw reply.errorCode == .noCompatibleStream ? PlaybackError.noCompatibleStream : PlaybackError.noPlayableVersion
         }
         let session = Short.safeID(reply.playSessionID) ?? ""

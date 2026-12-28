@@ -37,6 +37,8 @@ final class PlayerModel {
     @ObservationIgnored private let downloads: DownloadsStore
     /// A download's saved subtitle, drawn over the video.
     @ObservationIgnored private var cues: [Cue] = []
+    @ObservationIgnored private var localSubtitle: SubtitleTrack?
+    @ObservationIgnored private var embeddedTracks: [SubtitleTrack] = []
     @ObservationIgnored private var captionObserver: Any?
     @ObservationIgnored private let choices = SubtitleChoices()
     @ObservationIgnored private var segments: [Segment] = []
@@ -76,14 +78,14 @@ final class PlayerModel {
     var showsBackdrop: Bool { isOpen && !isInPictureInPicture }
 
     /// Opens the player on a movie or episode, from where it was left unless `fromStart`.
-    func play(_ item: VideoItem, fromStart: Bool) {
+    func play(_ item: VideoItem, fromStart: Bool, chapter: Double? = nil, stream: PlanOptions? = nil) {
         guard item.isPlayable else { return }
         stopCurrent()
         presentation.reset()
         isInPictureInPicture = false
         self.item = item
         errorMessage = nil
-        start(item, at: fromStart ? 0 : startSeconds(item))
+        start(item, at: chapter ?? (fromStart ? 0 : startSeconds(item)), options: stream)
     }
 
     /// Where it was left: on the server, or further on in a download watched offline.
@@ -117,9 +119,12 @@ final class PlayerModel {
                 }
                 let plan = try await store.api.plan(itemID: item.id, options: options, deviceID: store.api.deviceID)
                 guard !Task.isCancelled, self.item?.id == item.id else { return }
+                let markers = await store.api.segments(itemID: item.id)
+                let following = item.kind == .episode ? try? await store.api.episode(after: item) : nil
+                guard !Task.isCancelled, self.item?.id == item.id else { return }
                 self.plan = plan
-                segments = await store.api.segments(itemID: item.id)
-                next = item.kind == .episode ? try? await store.api.episode(after: item) : nil
+                segments = markers
+                next = following
                 begin(plan.url, item: item, at: seconds)
                 #if os(tvOS)
                 presentation.setChapters(item.chapters, duration: plan.version.seconds)
@@ -144,7 +149,7 @@ final class PlayerModel {
         return tracks.first { $0.isDefault && $0.isText }?.index ?? tracks.first { $0.isForced && $0.isText }?.index
     }
 
-    /// A download: no server needed. Its saved subtitle is drawn over the video; skip markers
+    /// A download can use native tracks or saved cues without a server. Skip markers
     /// and the next episode come from the server when it can be reached.
     private func startLocal(_ item: VideoItem, file: URL, at seconds: Double) {
         isLoading = true
@@ -153,8 +158,11 @@ final class PlayerModel {
         let record = downloads.record(item.id)
         let tracks = record?.subtitles ?? []
         let choice = choices.choice(for: item.id) ?? item.seriesID.flatMap(choices.choice(for:))
-        let index = choice?.resolve(in: tracks) ?? tracks.first { $0.isForced }?.index
-        cues = index.map { downloads.cues(itemID: item.id, index: $0) } ?? []
+        if let record, record.kind == .original {
+            embeddedTracks = record.item.subtitles.isEmpty ? tracks : record.item.subtitles
+        } else { embeddedTracks = [] }
+        localSubtitle = DownloadCaptions.selected(choice: choice, saved: tracks, original: embeddedTracks)
+        cues = localSubtitle.map { downloads.cues(itemID: item.id, index: $0.index) } ?? []
         next = item.kind == .episode ? downloadedEpisode(after: item) : nil
         begin(file, item: item, at: seconds)
         loadTask?.cancel()
@@ -188,12 +196,18 @@ final class PlayerModel {
         let playerItem = AVPlayerItem(asset: asset)
         playerItem.externalMetadata = metadata(item)
         player.replaceCurrentItem(with: playerItem)
-        statusObservation = playerItem.observe(\.status, options: [.new]) { [weak self] observed, _ in
+        statusObservation = playerItem.observe(\.status, options: [.initial, .new]) { [weak self] observed, _ in
             let status = observed.status
-            Task { @MainActor in self?.statusChanged(status, item: item, at: seconds) }
+            Task { @MainActor [weak observed] in
+                guard let observed, self?.player.currentItem === observed else { return }
+                self?.statusChanged(status, item: item, at: seconds)
+            }
         }
-        endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: playerItem, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.finished() }
+        endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: playerItem, queue: .main) { [weak self, weak playerItem] _ in
+            Task { @MainActor in
+                guard let playerItem, self?.player.currentItem === playerItem else { return }
+                self?.finished()
+            }
         }
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 1), queue: .main) { [weak self] time in
             Task { @MainActor in self?.tick(time.seconds) }
@@ -209,11 +223,14 @@ final class PlayerModel {
     private func statusChanged(_ status: AVPlayerItem.Status, item: VideoItem, at seconds: Double) {
         switch status {
         case .readyToPlay:
-            guard isLoading else { return }
+            guard isLoading, let current = player.currentItem else { return }
             isLoading = false
             Task {
-                if seconds > 5 { await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .positiveInfinity) }
+                guard player.currentItem === current else { return }
+                if seconds > 0 { await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .positiveInfinity) }
+                guard player.currentItem === current else { return }
                 await selectSubtitle()
+                guard player.currentItem === current else { return }
                 player.play()
                 if let report = report(paused: false) { await store.api.reportStart(report) }
             }
@@ -242,8 +259,24 @@ final class PlayerModel {
     private func selectSubtitle() async {
         guard let playerItem = player.currentItem,
               let group = try? await playerItem.asset.loadMediaSelectionGroup(for: .legible) else { return }
-        // A download's subtitle is drawn from its saved cues instead.
-        guard localFile == nil, let index = plan?.subtitleIndex, let track = plan?.version.subtitles.first(where: { $0.index == index }), track.isText else {
+        guard player.currentItem === playerItem else { return }
+        if localFile != nil {
+            // Native tracks travel with the video in PiP and AirPlay. Keep the
+            // local overlay for sidecars and ambiguous or unavailable tracks.
+            if let track = localSubtitle, let index = DownloadCaptions.nativeIndex(
+                track: track, original: embeddedTracks, languages: group.options.map { $0.extendedLanguageTag ?? $0.locale?.identifier }
+            ) {
+                playerItem.select(group.options[index], in: group)
+                if let captionObserver { player.removeTimeObserver(captionObserver) }
+                captionObserver = nil
+                cues = []
+                presentation.setCaption(nil)
+            } else {
+                playerItem.select(nil, in: group)
+            }
+            return
+        }
+        guard let index = plan?.subtitleIndex, let track = plan?.version.subtitles.first(where: { $0.index == index }), track.isText else {
             playerItem.select(nil, in: group)
             return
         }
@@ -257,7 +290,7 @@ final class PlayerModel {
     }
 
     private func showCaption(at seconds: Double) {
-        guard seconds.isFinite else { return }
+        guard seconds.isFinite, !cues.isEmpty else { return }
         presentation.setCaption(Cues.text(cues, at: seconds))
     }
 
@@ -335,6 +368,9 @@ final class PlayerModel {
         segments = []
         next = nil
         cues = []
+        localSubtitle = nil
+        embeddedTracks = []
+        plan = nil
         localFile = nil
         presentation.setCaption(nil)
     }

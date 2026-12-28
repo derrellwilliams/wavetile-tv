@@ -63,6 +63,12 @@ struct PlanChoiceTests {
         }
     }
 
+    @Test func missingVersionNeverUsesAnotherCutsTracks() {
+        #expect(throws: PlaybackError.noPlayableVersion) {
+            try LibraryClient.choose(reply([source(directPlay: true)]), itemID: "item", options: PlanOptions(versionID: "gone"), server: server, token: "t", deviceID: "d")
+        }
+    }
+
     @Test func picksTheAskedVersion() throws {
         let options = PlanOptions(versionID: "second")
         let plan = try LibraryClient.choose(reply([source(directPlay: true, id: "first"), source(directPlay: true, id: "second")]), itemID: "item", options: options, server: server, token: "t", deviceID: "d")
@@ -113,5 +119,27 @@ struct SegmentTests {
         #expect(segments == [Segment(kind: .intro, start: 30, end: 90)])
         #expect(Segment.active(segments, at: 45)?.skipLabel == "Skip Intro")
         #expect(Segment.active(segments, at: 89.5) == nil)
+    }
+}
+
+struct DownloadCaptionTests {
+    private func embedded(_ index: Int, _ code: String) -> SubtitleTrack {
+        SubtitleTrack(index: index, label: code, language: code, isForced: false, isSDH: false,
+                      isExternal: false, isDefault: true, isText: true, isEmbeddedInMP4: true)
+    }
+
+    @Test func embeddedEvenWithoutSavedCues() {
+        let english = embedded(3, "eng")
+        #expect(DownloadCaptions.selected(choice: nil, saved: [], original: [english]) == english)
+        #expect(DownloadCaptions.selected(choice: .off, saved: [english], original: [english]) == nil)
+        #expect(DownloadCaptions.nativeIndex(track: english, original: [english], languages: ["es", "en-US"]) == 1)
+        #expect(DownloadCaptions.nativeIndex(track: english, original: [], languages: ["en"]) == nil)
+        #expect(DownloadCaptions.nativeIndex(track: english, original: [english], languages: ["fr"]) == nil)
+    }
+
+    @Test func duplicateLanguagesNeedMatchingOrder() {
+        let tracks = [embedded(3, "eng"), embedded(5, "eng")]
+        #expect(DownloadCaptions.nativeIndex(track: tracks[1], original: tracks, languages: ["en", "en"]) == 1)
+        #expect(DownloadCaptions.nativeIndex(track: tracks[1], original: tracks, languages: ["en"]) == nil)
     }
 }

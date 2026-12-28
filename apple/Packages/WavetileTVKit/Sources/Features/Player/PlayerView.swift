@@ -34,6 +34,8 @@ struct PlayerScreen: View {
                     .padding(theme.spacing.screenInset)
             }
         }
+        .environment(\.theme, Theme.dark)
+        .tint(Theme.dark.palette.accent)
         .preferredColorScheme(.dark)
         .onAppear { OrientationLock.enterPlayer() }
         .onDisappear { OrientationLock.leavePlayer() }
