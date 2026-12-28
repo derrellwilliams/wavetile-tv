@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 import VideoLibrary
@@ -105,4 +106,5 @@ private struct Spotlight: View {
 #Preview {
     RootView(app: .preview())
 }
+#endif
 #endif

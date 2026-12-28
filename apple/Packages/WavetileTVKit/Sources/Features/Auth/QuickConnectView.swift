@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 
@@ -68,3 +69,4 @@ struct QuickConnectView: View {
         }
     }
 }
+#endif

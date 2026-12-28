@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import JellyfinKit
 import SwiftUI
@@ -94,3 +95,4 @@ struct SearchView: View {
         }
     }
 }
+#endif

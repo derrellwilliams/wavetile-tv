@@ -17,8 +17,7 @@ let serviceSettings: [SwiftSetting] = [
 
 let package = Package(
     name: "WavetileTVKit",
-    // tvOS joins when the Apple TV app starts.
-    platforms: [.iOS("26.1")],
+    platforms: [.iOS("26.1"), .tvOS("26.1")],
     products: [
         .library(name: "WavetileTVKit", targets: ["Features"]),
     ],

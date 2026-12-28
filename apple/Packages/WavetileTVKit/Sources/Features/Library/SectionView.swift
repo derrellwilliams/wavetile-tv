@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 import VideoLibrary
@@ -141,3 +142,4 @@ struct PersonView: View {
         }
     }
 }
+#endif

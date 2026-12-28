@@ -107,9 +107,9 @@ final class PlayerModel {
             #endif
             do {
                 var options = extra ?? PlanOptions(maxBitrate: PlaybackSettings.maxBitrate)
-                // A shelf's copy has no track list; the page's does.
+                // A shelf's copy has no track list or chapters; the page's does.
                 var item = item
-                if extra == nil, item.subtitles.isEmpty, let full = try? await store.api.item(item.id) {
+                if extra == nil, item.subtitles.isEmpty || item.chapters.isEmpty, let full = try? await store.api.item(item.id) {
                     item = full
                 }
                 if extra == nil {
@@ -121,6 +121,9 @@ final class PlayerModel {
                 segments = await store.api.segments(itemID: item.id)
                 next = item.kind == .episode ? try? await store.api.episode(after: item) : nil
                 begin(plan.url, item: item, at: seconds)
+                #if os(tvOS)
+                presentation.setChapters(item.chapters, duration: plan.version.seconds)
+                #endif
             } catch {
                 guard !Task.isCancelled else { return }
                 isLoading = false
@@ -175,7 +178,11 @@ final class PlayerModel {
     }
 
     private func begin(_ url: URL, item: VideoItem, at seconds: Double) {
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
+        #else
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        #endif
         try? AVAudioSession.sharedInstance().setActive(true)
         let asset = AVURLAsset(url: url)
         let playerItem = AVPlayerItem(asset: asset)

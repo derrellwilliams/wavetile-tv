@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import JellyfinKit
 import SwiftUI
@@ -129,3 +130,4 @@ struct SettingsDrawer: View {
         .padding(.top, theme.grid.lines(1))
     }
 }
+#endif

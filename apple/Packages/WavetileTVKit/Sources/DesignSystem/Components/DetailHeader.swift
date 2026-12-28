@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 
 /// The title block under a detail page's hero art (album, playlist, show, episode), so every
@@ -134,3 +135,4 @@ private struct DetailPageChrome: ViewModifier {
             .navigationBarTitleDisplayMode(.inline)
     }
 }
+#endif

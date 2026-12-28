@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 
@@ -12,7 +13,7 @@ struct MainTabView: View {
     @State private var actions = AppActions()
     /// Bumped per tab when its tab is tapped while already selected: back to the root, then a refresh.
     @State private var reselects: [AppTab: Int] = [:]
-    @State private var selection: AppTab = DebugFlags.initialTab
+    @State private var selection: AppTab = DebugFlags.initialTabName.flatMap(AppTab.init) ?? .home
     // Debug launch argument `-openSettings` starts with the drawer open (screenshots, design review).
     @State private var showSettings = DebugFlags.openSettings
     /// Whether each tab's navigation stack is showing its root screen (drives edge-swipe-to-open).
@@ -142,27 +143,6 @@ extension View {
     }
 }
 
-enum DebugFlags {
-    #if DEBUG
-    static let openSettings = ProcessInfo.processInfo.arguments.contains("-openSettings")
-    /// `-sampleLibrary` runs signed in to a made-up library, without a server.
-    static let sampleLibrary = ProcessInfo.processInfo.arguments.contains("-sampleLibrary")
-    /// `-sampleLoad 20` makes the sample library take that many seconds to load (to look at a refresh).
-    static let sampleLoadSeconds = max(UserDefaults.standard.double(forKey: "sampleLoad"), 2)
-    /// `-tab library` starts on that tab.
-    static let initialTab: MainTabView.AppTab = UserDefaults.standard.string(forKey: "tab").flatMap(MainTabView.AppTab.init) ?? .home
-    /// `-gridOverlay` draws the layout grid over the app.
-    static let gridOverlay = ProcessInfo.processInfo.arguments.contains("-gridOverlay")
-    /// `-showSignIn` opens the sign-in screen without signing the real account out. For looking only:
-    /// it runs on a stand-in app, so signing in there doesn't open the main UI.
-    static let showSignIn = ProcessInfo.processInfo.arguments.contains("-showSignIn")
-    #else
-    static let openSettings = false
-    static let initialTab: MainTabView.AppTab = .home
-    static let gridOverlay = false
-    #endif
-}
-
 extension View {
     /// Draws `GridOverlay` on top with the `-gridOverlay` debug flag. Sheets cover it.
     func debugGridOverlay() -> some View {
@@ -213,3 +193,4 @@ private struct TabReselect: ViewModifier {
             }
     }
 }
+#endif

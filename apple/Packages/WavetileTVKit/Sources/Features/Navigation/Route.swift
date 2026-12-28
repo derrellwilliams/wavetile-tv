@@ -50,6 +50,26 @@ extension EnvironmentValues {
     @Entry var actions = AppActions.none
 }
 
+/// A small check on a watched poster.
+struct WatchedMark: View {
+    @Environment(\.theme) private var theme
+    let item: VideoItem
+
+    var body: some View {
+        if item.isPlayed, item.kind != .collection {
+            Glyph.check.image
+                .resizable()
+                .frame(width: theme.artwork.pillIcon, height: theme.artwork.pillIcon)
+                .foregroundStyle(theme.palette.background)
+                .padding(theme.spacing.xs)
+                .background(theme.palette.accent, in: .circle)
+                .padding(theme.spacing.xs)
+                .accessibilityLabel("Watched")
+        }
+    }
+}
+
+#if os(iOS)
 extension View {
     /// Registers `Route` destinations. Call once, on a tab's root screen, inside its stack.
     func routeDestinations(path: Binding<NavigationPath>) -> some View {
@@ -110,25 +130,6 @@ struct DownloadedMark: View {
             .background(theme.palette.downloadMark, in: .circle)
             .padding(theme.spacing.xs)
             .accessibilityLabel("Downloaded")
-    }
-}
-
-/// A small check on a watched poster.
-struct WatchedMark: View {
-    @Environment(\.theme) private var theme
-    let item: VideoItem
-
-    var body: some View {
-        if item.isPlayed, item.kind != .collection {
-            Glyph.check.image
-                .resizable()
-                .frame(width: theme.artwork.pillIcon, height: theme.artwork.pillIcon)
-                .foregroundStyle(theme.palette.background)
-                .padding(theme.spacing.xs)
-                .background(theme.palette.accent, in: .circle)
-                .padding(theme.spacing.xs)
-                .accessibilityLabel("Watched")
-        }
     }
 }
 
@@ -198,3 +199,4 @@ private struct ItemMenu: ViewModifier {
         }
     }
 }
+#endif

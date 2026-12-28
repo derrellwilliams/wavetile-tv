@@ -175,6 +175,12 @@ final class SignInModel {
         }
     }
 
+    #if os(tvOS)
+    private static let device = "Apple TV"
+    #else
+    private static let device = "iPhone"
+    #endif
+
     private static func connectionMessage(for error: URLError, address: ServerAddress?) -> String {
         let isTailscale = address?.isTailscale ?? false
         // Tailscale names count as local for security, but the same Wi-Fi doesn't help them.
@@ -187,7 +193,7 @@ final class SignInModel {
         case .notConnectedToInternet where isHome:
             return "Can't reach your home network. Check your Wi-Fi, and that Wavetile TV is on in Settings → Privacy & Security → Local Network."
         case .notConnectedToInternet, .dataNotAllowed:
-            return "Your iPhone is offline. Connect to the internet and try again."
+            return "Your \(device) is offline. Connect to the internet and try again."
         // Home and Tailscale names only resolve on their own network, so a correct one fails away from it.
         case .cannotFindHost, .dnsLookupFailed:
             if isTailscale { return "Can't find that server. Check that Tailscale is connected, then the spelling." }

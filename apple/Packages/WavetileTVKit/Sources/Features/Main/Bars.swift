@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 import UIKit
@@ -670,3 +671,4 @@ private struct TabRootChrome<Trailing: View>: ViewModifier {
             .onDisappear { reporter.report(false) }
     }
 }
+#endif

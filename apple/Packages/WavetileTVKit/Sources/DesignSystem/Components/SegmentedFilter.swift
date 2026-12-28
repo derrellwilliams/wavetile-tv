@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 
 /// A flat segmented filter: a tinted capsule with the selected option in a deeper tinted capsule.
@@ -47,3 +48,4 @@ public struct SegmentedFilter<Value: Hashable>: View {
         .sensoryFeedback(.selection, trigger: selection)
     }
 }
+#endif

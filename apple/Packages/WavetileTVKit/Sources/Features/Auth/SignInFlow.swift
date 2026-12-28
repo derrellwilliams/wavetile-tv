@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 
@@ -217,4 +218,5 @@ private extension SignInFlow {
     model.errorMessage = "No Jellyfin server found at that address."
     return SignInFlow(model: model).measuresGridContentWidth().preferredColorScheme(.dark)
 }
+#endif
 #endif

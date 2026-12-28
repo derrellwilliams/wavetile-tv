@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 
@@ -72,4 +73,5 @@ struct JellyfinIntroSheet: View {
 #Preview {
     JellyfinIntroSheet()
 }
+#endif
 #endif

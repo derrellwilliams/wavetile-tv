@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import JellyfinKit
 import Nuke
@@ -158,3 +159,4 @@ struct Avatar: View {
             .accessibilityHidden(true)
     }
 }
+#endif

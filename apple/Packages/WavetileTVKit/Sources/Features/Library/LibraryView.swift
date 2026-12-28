@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 import VideoLibrary
@@ -106,3 +107,4 @@ struct KidsView: View {
         .padding(.horizontal, theme.spacing.screenInset)
     }
 }
+#endif

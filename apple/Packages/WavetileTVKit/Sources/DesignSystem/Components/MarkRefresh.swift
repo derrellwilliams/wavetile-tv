@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 import UIKit
 
@@ -368,3 +369,4 @@ private struct PullGeometry: Equatable {
 
     var isAtRest: Bool { abs(offset + inset) < 0.5 }
 }
+#endif

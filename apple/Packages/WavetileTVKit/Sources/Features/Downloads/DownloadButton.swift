@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 import VideoDownloads
@@ -128,3 +129,4 @@ enum DownloadStatus {
         }
     }
 }
+#endif

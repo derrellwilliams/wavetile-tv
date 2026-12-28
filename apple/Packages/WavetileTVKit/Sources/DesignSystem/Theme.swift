@@ -14,6 +14,8 @@ public struct Theme: Sendable, Identifiable, Hashable {
     public var radius: Radius
     public var artwork: Artwork
     public var grid = Grid()
+    /// Apple TV sizes: posters, shelves, the hero and focus (from the LG app's 1080p tokens).
+    public var tv = TV()
     public var motion: Motion
     /// Forced appearance. `nil` follows the system light/dark setting.
     public var colorScheme: ColorScheme?
@@ -59,7 +61,12 @@ public struct Theme: Sendable, Identifiable, Hashable {
     /// color and the mono face. Playback speed uses bold to match its neighboring icons.
     /// Every token scales with Dynamic Type (HIG).
     public struct Typography: Sendable, Equatable {
+        #if os(tvOS)
+        /// Apple TV: the LG app's scale on the same 1920×1080 canvas, read from across the room.
+        public static let scale = (caption: CGFloat(21), small: CGFloat(24), body: CGFloat(24), large: CGFloat(32), lead: CGFloat(32), title: CGFloat(32), display: CGFloat(63))
+        #else
         public static let scale = (caption: CGFloat(12), small: CGFloat(14), body: CGFloat(16), large: CGFloat(18), lead: CGFloat(20), title: CGFloat(22), display: CGFloat(36))
+        #endif
 
         /// 36: screen and detail-page titles.
         public var largeTitle: Font
@@ -94,7 +101,11 @@ public struct Theme: Sendable, Identifiable, Hashable {
         /// notes) on 24: five lines span six modules; `readingLead` is 20pt reading text (the About
         /// sheet) on 28. Applied with `.textStyle(_:)`, and they scale
         /// with Dynamic Type.
+        #if os(tvOS)
+        public static let lineHeights = (caption: CGFloat(28), small: CGFloat(32), body: CGFloat(32), reading: CGFloat(36), readingLead: CGFloat(44), large: CGFloat(40), lead: CGFloat(40), title: CGFloat(40), display: CGFloat(76))
+        #else
         public static let lineHeights = (caption: CGFloat(16), small: CGFloat(20), body: CGFloat(20), reading: CGFloat(24), readingLead: CGFloat(28), large: CGFloat(24), lead: CGFloat(24), title: CGFloat(28), display: CGFloat(40))
+        #endif
 
         /// The font for a text style.
         public func font(_ style: TextStyle) -> Font {
@@ -192,6 +203,15 @@ public struct Theme: Sendable, Identifiable, Hashable {
     /// Space inside a component, in steps of the 4pt sub-unit (`Grid.subUnit`). Space between
     /// blocks, shelves and sections is whole modules instead: `grid.lines(_:)`.
     public struct Spacing: Sendable, Equatable {
+        #if os(tvOS)
+        // Apple TV: Wavetile's steps ×1.75, as on the LG app.
+        public var xs: CGFloat = 8
+        public var sm: CGFloat = 14
+        public var md: CGFloat = 22
+        public var lg: CGFloat = 32
+        /// Inside the TV-safe area, which tvOS already keeps clear.
+        public var screenInset: CGFloat = 64
+        #else
         /// One sub-unit: icon to label, a badge's padding.
         public var xs: CGFloat = 4
         /// Two sub-units: artwork to its caption, between a row's controls.
@@ -202,6 +222,50 @@ public struct Theme: Sendable, Identifiable, Hashable {
         public var lg: CGFloat = 16
         /// Leading/trailing inset for scrolling content: one module, and the grid's side margins.
         public var screenInset: CGFloat = 20
+        #endif
+    }
+
+    /// Apple TV layout, in points on its 1920×1080 canvas (the LG app's tokens). Shelves and the
+    /// grid use these fixed sizes rather than the iPhone's columns: the screen never changes size.
+    public struct TV: Sendable, Equatable {
+        public var posterWidth: CGFloat = 259
+        public var posterHeight: CGFloat = 388
+        /// Stills (Up Next, episodes): four across.
+        public var stillWidth: CGFloat = 404
+        public var stillHeight: CGFloat = 227
+        public var personWidth: CGFloat = 180
+        /// Between cards, across and down, and from a shelf's title to its cards.
+        public var cardGap: CGFloat = 32
+        /// Between shelves.
+        public var shelfGap: CGFloat = 60
+        /// Posters across the library grid.
+        public var gridColumns = 6
+        /// The least height of the spotlight and a page's header.
+        public var hero: CGFloat = 780
+        /// Widest the hero's text runs.
+        public var heroText: CGFloat = 900
+        /// Longest comfortable line of reading text.
+        public var measure: CGFloat = 1100
+        /// A button's height, and its icon.
+        public var control: CGFloat = 84
+        public var icon: CGFloat = 36
+        /// Text fields on the sign-in screen.
+        public var fieldWidth: CGFloat = 880
+        /// The Quick Connect code, read from the sofa.
+        public var codeSize: CGFloat = 112
+        public var codeTracking: CGFloat = 12
+        /// Focus: a tan frame and a slight lift on artwork; buttons fill tan.
+        public var focusRing: CGFloat = 4
+        public var focusScale: CGFloat = 1.04
+        public var pressScale: CGFloat = 0.97
+        /// The bar along the bottom of a still, for how far through it is.
+        public var progressBar: CGFloat = 6
+        /// The cube on the splash and sign-in screens.
+        public var mark: CGFloat = 96
+        /// Corner radius of focused artwork's frame and of buttons (the LG app's small radius).
+        public var radius: CGFloat = 10
+        /// How long the spotlight shows each film before the next.
+        public var spotlightSeconds: Double = 12
     }
 
     public struct Radius: Sendable, Equatable {
@@ -339,7 +403,7 @@ public struct Theme: Sendable, Identifiable, Hashable {
         /// Duo's inner display in landscape, where the fold runs down the middle. Detail pages
         /// split at the fold there (`DetailSpread`). Needs iOS 27.1, whose arrangement views find it.
         public func isSpread(_ contentWidth: CGFloat) -> Bool {
-            guard #available(iOS 27.1, *) else { return false }
+            guard #available(iOS 27.1, tvOS 27.1, *) else { return false }
             return columns(in: contentWidth) >= 2 * baseColumns
         }
 
@@ -456,7 +520,9 @@ private struct ThemedBackground: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            #if os(iOS)
             .scrollContentBackground(.hidden)
+            #endif
             .background(theme.palette.background.ignoresSafeArea())
     }
 }

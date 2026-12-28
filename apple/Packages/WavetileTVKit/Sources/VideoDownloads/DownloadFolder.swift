@@ -103,7 +103,12 @@ public struct DownloadFolder: Sendable {
 
     /// Space the phone can give to this app, or nil when it won't say.
     public func freeBytes() -> Int64? {
+        #if os(iOS)
         (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+        #else
+        // Apple TV doesn't download (its storage can be purged at any time).
+        nil
+        #endif
     }
 
     private func write(_ value: some Encodable, _ name: String) {

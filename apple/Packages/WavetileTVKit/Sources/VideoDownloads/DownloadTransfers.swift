@@ -123,6 +123,13 @@ public final class DownloadTransfers: NSObject, Sendable {
         return !(type.hasPrefix("text/") || type.contains("json") || type.contains("xml") || type.contains("html"))
     }
 
+    /// The first update, then one every 4 MB: each one redraws the screen. (No subtraction from a
+    /// sentinel: `written - Int64.min` overflows, and Swift stops the app on overflow.)
+    static func isWorthReporting(written: Int64, last: Int64?) -> Bool {
+        guard let last else { return true }
+        return written < last || written - last >= 4_000_000
+    }
+
     /// Words for a failed response (`failureNote` in `src/downloads/store.ts`).
     public static func note(status: Int) -> String {
         switch status {
@@ -139,8 +146,7 @@ extension DownloadTransfers: URLSessionDownloadDelegate {
         guard let (id, _) = Self.parse(downloadTask.taskDescription) else { return }
         let (limit, report) = state.withLock { state -> (Int64, Bool) in
             let limit = state.limits[id] ?? .max
-            // A few updates a second at most: each one redraws the screen.
-            guard totalBytesWritten - (state.lastReport[id] ?? -.max) >= 4_000_000 else { return (limit, false) }
+            guard Self.isWorthReporting(written: totalBytesWritten, last: state.lastReport[id]) else { return (limit, false) }
             state.lastReport[id] = totalBytesWritten
             return (limit, true)
         }

@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 
 /// Twitter-style reveal drawer: the main content slides aside to uncover `drawer` underneath.
@@ -178,3 +179,4 @@ public struct SideDrawer<Content: View, Drawer: View>: View {
         List { Text("Settings") }
     }
 }
+#endif

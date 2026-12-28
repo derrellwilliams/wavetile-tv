@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 
 /// A scrolling detail page (album, playlist, collection, artist, episode) in two parts: its lead
@@ -34,7 +35,7 @@ public struct DetailSpread<Lead: View, Rest: View>: View {
 
     public var body: some View {
         let spacing = spacing ?? theme.grid.lines(1)
-        if #available(iOS 27.1, *), theme.grid.isSpread(contentWidth) {
+        if #available(iOS 27.1, tvOS 27.1, *), theme.grid.isSpread(contentWidth) {
             ArrangementView {
                 ScrollView {
                     VStack(alignment: alignment, spacing: spacing) { lead }
@@ -107,3 +108,4 @@ extension EnvironmentValues {
     /// `DetailHero`'s text keeps to the margin while its art reaches the edge.
     @Entry var spreadLeadInset: CGFloat = 0
 }
+#endif

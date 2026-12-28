@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 import UIKit
@@ -117,4 +118,5 @@ public struct RootView: View {
 #Preview("Signed out") {
     RootView(app: .preview(signedIn: false))
 }
+#endif
 #endif

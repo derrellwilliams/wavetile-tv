@@ -49,6 +49,7 @@ public enum BrandFont {
         return UIFontMetrics(forTextStyle: style).scaledFont(for: base)
     }
 
+    #if os(iOS)
     /// Navigation bar titles can't be styled from SwiftUI, so use the appearance proxy. The
     /// proxy is set once, so the color resolves per bar from its interface style (which follows
     /// the selected theme), and switching Dark/Light in Settings recolors titles at once.
@@ -114,6 +115,10 @@ public enum BrandFont {
     /// The bar title attributes, for appearances SwiftUI makes per bar (which ignore the proxy).
     public private(set) static var largeTitleAttributes: [NSAttributedString.Key: Any] = [:]
     public private(set) static var titleAttributes: [NSAttributedString.Key: Any] = [:]
+    #else
+    /// Apple TV keeps the system's bars; nothing to style.
+    public static func applyNavigationBarAppearance() {}
+    #endif
 
     /// Each text style's size on the type scale (`Theme.Typography.scale`) at the standard
     /// ("Large") content size category, so even a bare style lands on one of the seven sizes.

@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 import VideoDownloads
@@ -165,3 +166,4 @@ private struct DownloadRow: View {
         return item.progress
     }
 }
+#endif

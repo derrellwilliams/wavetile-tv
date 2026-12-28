@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 import VideoLibrary
@@ -49,3 +50,4 @@ struct SubtitleMenu: View {
         }
     }
 }
+#endif

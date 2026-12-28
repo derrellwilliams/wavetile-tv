@@ -97,6 +97,8 @@ public struct VideoItem: Identifiable, Hashable, Sendable, Codable {
     public let subtitles: [SubtitleTrack]
     /// How many versions the server has (more than one shows a picker).
     public let versionCount: Int
+    /// Chapter marks, in order (detail pages only).
+    public let chapters: [Chapter]
 
     static let maxName = 200, maxOverview = 2000, maxList = 40
 
@@ -169,6 +171,7 @@ public struct VideoItem: Identifiable, Hashable, Sendable, Codable {
         self.people = people
         subtitles = SubtitleTrack.from(dto.mediaSources?.first?.mediaStreams ?? [])
         versionCount = min(dto.mediaSources?.count ?? 0, 20)
+        chapters = Chapter.from(dto.chapters ?? [])
     }
 
     /// The name a tile leads with: an episode's show.
@@ -261,6 +264,29 @@ public struct VideoItem: Identifiable, Hashable, Sendable, Codable {
         runTimeTicks = try c.decodeIfPresent(Int.self, forKey: .runTimeTicks)
         subtitles = []
         versionCount = 0
+        chapters = []
+    }
+}
+
+/// A chapter mark: where it starts and what it's called.
+public struct Chapter: Hashable, Sendable, Codable {
+    public let name: String
+    public let start: Double
+
+    public init(name: String, start: Double) {
+        self.name = name
+        self.start = start
+    }
+
+    /// Checked and sorted; at most 200. An unnamed one is "Chapter N".
+    static func from(_ infos: [ChapterInfo]) -> [Chapter] {
+        var chapters: [Chapter] = []
+        var seen = Set<Int>()
+        for info in infos.prefix(200) {
+            guard let ticks = info.startPositionTicks, (0...1_000_000_000_000_000).contains(ticks), seen.insert(ticks).inserted else { continue }
+            chapters.append(Chapter(name: Checked.text(info.name, max: 80) ?? "Chapter \(chapters.count + 1)", start: Double(ticks) / 10_000_000))
+        }
+        return chapters.sorted { $0.start < $1.start }
     }
 }
 

@@ -1,3 +1,4 @@
+#if os(iOS)
 import AVKit
 import DesignSystem
 import SwiftUI
@@ -242,3 +243,4 @@ public final class AppDelegate: NSObject, UIApplicationDelegate {
         BackgroundSessionEvents.store(identifier) { DispatchQueue.main.async { completion() } }
     }
 }
+#endif

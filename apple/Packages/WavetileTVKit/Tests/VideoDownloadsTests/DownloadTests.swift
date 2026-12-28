@@ -194,6 +194,16 @@ struct DownloadURLTests {
         #expect(url.host() == "192.168.1.5" && url.port == 8096)
     }
 
+    /// The first progress update crashed build 3: `written - (last ?? -.max)` overflowed.
+    @Test func progressThrottleNeverOverflows() {
+        #expect(DownloadTransfers.isWorthReporting(written: 1, last: nil))
+        #expect(DownloadTransfers.isWorthReporting(written: .max, last: nil))
+        #expect(!DownloadTransfers.isWorthReporting(written: 5_000_000, last: 2_000_000))
+        #expect(DownloadTransfers.isWorthReporting(written: 6_000_000, last: 2_000_000))
+        // A restarted transfer reports from zero again.
+        #expect(DownloadTransfers.isWorthReporting(written: 10, last: 9_000_000))
+    }
+
     @Test func transferDescriptionsAreChecked() {
         #expect(DownloadTransfers.parse("\(idA)/\(idA).mp4")?.id == idA)
         #expect(DownloadTransfers.parse("\(idA)/../x.mp4") == nil)

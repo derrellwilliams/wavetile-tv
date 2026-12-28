@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 
 /// The cube centered in Home's bar. It turns with a pull to refresh, turns briskly while the
@@ -80,3 +81,4 @@ public struct BarMark: View {
         .padding()
         .background(Theme.dark.palette.background)
 }
+#endif

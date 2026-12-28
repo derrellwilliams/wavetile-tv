@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 import VideoDownloads
@@ -257,3 +258,4 @@ struct EpisodeRow: View {
         .accessibilityHint("Plays the episode")
     }
 }
+#endif

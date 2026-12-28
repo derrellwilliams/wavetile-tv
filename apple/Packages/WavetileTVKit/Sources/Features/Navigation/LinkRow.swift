@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 
@@ -25,3 +26,4 @@ struct LinkRow: View {
         .contentShape(.rect)
     }
 }
+#endif

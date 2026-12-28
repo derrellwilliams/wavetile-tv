@@ -3,9 +3,10 @@
 // Run: npm run icons
 //   webos/icon.png 80×80 and webos/largeIcon.png 130×130
 //   apple AppIcon.appiconset: AppIcon.png, AppIcon-Dark.png (clear background), AppIcon-Tinted.png (gray)
+//   apple ApptvOS brand assets: layered app icon (400×240, 1280×768) and Top Shelf banners
 //   android mipmap-*/ic_launcher.png (square), ic_launcher_round.png, ic_launcher_foreground.png (adaptive layer)
 import { deflateSync, crc32 } from "node:zlib";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 
 const INK = [0x1a, 0x1a, 0x1a];
 const TAN = [0xec, 0xe4, 0xd2];
@@ -126,4 +127,65 @@ for (const [name, k] of Object.entries(DENSITIES)) {
   writeFileSync(new URL("ic_launcher_round.png", dir), png(48 * k, "round"));
   writeFileSync(new URL("ic_launcher_foreground.png", dir), png(108 * k, "layer"));
 }
-console.log("wrote webos, iPhone and android icons");
+// Apple TV: a layered icon (ink back, cube front, so tvOS can tilt them apart under focus) and
+// the Top Shelf banners. All opaque except the front layer.
+/** w×h PNG with the cube centered, its box `mark` × the height. `clear` leaves only the cube. */
+function banner(w, h, { mark = 0.6, clear = false, cube = true } = {}) {
+  const channels = clear ? 4 : 3;
+  const scale = (h * mark) / 100;
+  const ox = (w - 100 * scale) / 2;
+  const oy = (h - 100 * scale) / 2;
+  const rows = Buffer.alloc(h * (w * channels + 1));
+  for (let y = 0; y < h; y++) {
+    const row = y * (w * channels + 1);
+    for (let x = 0; x < w; x++) {
+      const cover = cube ? Math.max(0, Math.min(1, 0.5 - sd((x + 0.5 - ox) / scale, (y + 0.5 - oy) / scale, LARGE_ENDS) * scale)) : 0;
+      const at = row + 1 + x * channels;
+      for (let c = 0; c < 3; c++) rows[at + c] = clear ? TAN[c] : Math.round(INK[c] + (TAN[c] - INK[c]) * cover);
+      if (clear) rows[at + 3] = Math.round(255 * cover);
+    }
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(w, 0);
+  header.writeUInt32BE(h, 4);
+  header.set([8, clear ? 6 : 2, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+const tv = new URL("../apple/ApptvOS/Assets.xcassets/App Icon & Top Shelf Image.brandassets/", import.meta.url);
+const json = (info) => JSON.stringify({ ...info, info: { author: "xcode", version: 1 } }, null, 2) + "\n";
+function imageset(dir, name, sizes, draw) {
+  const set = new URL(`${dir}/`, tv);
+  mkdirSync(set, { recursive: true });
+  const images = sizes.map(([w, h, scale]) => {
+    const file = `${name}${scale > 1 ? `@${scale}x` : ""}.png`;
+    writeFileSync(new URL(file, set), draw(w * scale, h * scale));
+    return { filename: file, idiom: "tv", scale: `${scale}x` };
+  });
+  writeFileSync(new URL("Contents.json", set), json({ images }));
+}
+function stack(name, w, h, scales) {
+  const sizes = scales.map((scale) => [w, h, scale]);
+  imageset(`${name}.imagestack/Back.imagestacklayer/Content.imageset`, "Back", sizes, (pw, ph) => banner(pw, ph, { cube: false }));
+  imageset(`${name}.imagestack/Front.imagestacklayer/Content.imageset`, "Front", sizes, (pw, ph) => banner(pw, ph, { clear: true }));
+  for (const layer of ["Back", "Front"]) writeFileSync(new URL(`${name}.imagestack/${layer}.imagestacklayer/Contents.json`, tv), json({}));
+  writeFileSync(new URL(`${name}.imagestack/Contents.json`, tv), json({ layers: [{ filename: "Front.imagestacklayer" }, { filename: "Back.imagestacklayer" }] }));
+}
+stack("App Icon", 400, 240, [1, 2]);
+stack("App Icon - App Store", 1280, 768, [1]);
+imageset("Top Shelf Image.imageset", "TopShelf", [[1920, 720, 1], [1920, 720, 2]], (w, h) => banner(w, h, { mark: 0.4 }));
+imageset("Top Shelf Image Wide.imageset", "TopShelfWide", [[2320, 720, 1], [2320, 720, 2]], (w, h) => banner(w, h, { mark: 0.4 }));
+writeFileSync(new URL("Contents.json", tv), json({
+  assets: [
+    { filename: "App Icon - App Store.imagestack", idiom: "tv", role: "primary-app-icon", size: "1280x768" },
+    { filename: "App Icon.imagestack", idiom: "tv", role: "primary-app-icon", size: "400x240" },
+    { filename: "Top Shelf Image Wide.imageset", idiom: "tv", role: "top-shelf-image-wide", size: "2320x720" },
+    { filename: "Top Shelf Image.imageset", idiom: "tv", role: "top-shelf-image", size: "1920x720" },
+  ],
+}));
+console.log("wrote webos, iPhone, Apple TV and android icons");

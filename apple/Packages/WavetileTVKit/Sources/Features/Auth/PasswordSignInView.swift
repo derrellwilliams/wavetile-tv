@@ -1,3 +1,4 @@
+#if os(iOS)
 import DesignSystem
 import SwiftUI
 
@@ -60,4 +61,5 @@ struct PasswordSignInView: View {
     }
     .preferredColorScheme(.dark)
 }
+#endif
 #endif

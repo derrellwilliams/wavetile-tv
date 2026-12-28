@@ -11,7 +11,7 @@ public extension EnvironmentValues {
     /// Whether this screen's bars run down the side of the screen: iPhone Duo's outer display, and
     /// its inner one in landscape.
     var hasSideBar: Bool {
-        if #available(iOS 27.1, *) { toolbarVerticalEdge != nil } else { false }
+        if #available(iOS 27.1, tvOS 27.1, *) { toolbarVerticalEdge != nil } else { false }
     }
 }
 
