@@ -28,6 +28,7 @@ struct MainTabView: View {
             SettingsDrawer(app: app, session: signedIn.session, downloads: signedIn.downloads)
         }
         .environment(signedIn.library)
+        .environment(signedIn.player)
         .task { await signedIn.library.letterboxd.run() }
         .environment(signedIn.downloads)
         .environment(Connectivity.shared)

@@ -3,6 +3,7 @@ import DesignSystem
 import SwiftUI
 import VideoDownloads
 import VideoLibrary
+import VideoPlayback
 
 /// A movie, show, episode or collection: the backdrop edge to edge, the title block and Play,
 /// then the overview, seasons and episodes, cast and similar titles.
@@ -11,6 +12,9 @@ struct ItemDetailView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(DownloadsStore.self) private var downloads
     @Environment(\.actions) private var actions
+    @Environment(PlayerModel.self) private var player
+    @State private var streaming = false
+    @State private var pendingStream: PlanOptions?
     @State private var model: ItemDetailModel?
     let item: VideoItem
 
@@ -84,9 +88,16 @@ struct ItemDetailView: View {
                 .accessibilityLabel(item.isPlayed ? "Mark as Unwatched" : "Mark as Watched")
                 .requiresServer()
             }
-            if item.kind == .series || item.progress != nil {
+            if item.isPlayable || item.kind == .series || item.progress != nil {
                 moreMenu(item, model: model)
             }
+        }
+        .sheet(isPresented: $streaming, onDismiss: {
+            guard let pendingStream else { return }
+            self.pendingStream = nil
+            player.play(item, fromStart: false, stream: pendingStream)
+        }) {
+            StreamingOptions(item: item) { pendingStream = $0 }
         }
         .task {
             store.letterboxd.prioritize(item)
@@ -130,6 +141,18 @@ struct ItemDetailView: View {
 
     private func moreMenu(_ item: VideoItem, model: ItemDetailModel) -> some View {
         Menu {
+            if item.isPlayable {
+                Button("Stream from Server") { streaming = true }
+                    .requiresServer()
+                let chapters = item.chapters.isEmpty ? downloads.record(item.id)?.item.chapters ?? [] : item.chapters
+                if !chapters.isEmpty {
+                    Menu("Play from Chapter") {
+                        ForEach(chapters, id: \.start) { chapter in
+                            Button(chapter.name) { player.play(item, fromStart: true, chapter: chapter.start) }
+                        }
+                    }
+                }
+            }
             if item.kind == .series {
                 let isKids = store.kids.isKids(item)
                 Button(isKids ? "Remove from Kids" : "Add to Kids", glyph: .kids) { store.kids.set(item, kids: !isKids) }

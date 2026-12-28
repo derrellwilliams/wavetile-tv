@@ -21,6 +21,20 @@ struct VideoItemTests {
         #expect(item { $0.id = id } == nil)
     }
 
+    @Test func savedPlaybackMetadataSurvivesRelaunch() throws {
+        let movie = try #require(item { dto in
+            dto.chapters = [ChapterInfo(name: "Opening", startPositionTicks: 20_000_000)]
+        })
+        let data = try JSONEncoder().encode(movie)
+        var fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let track = SubtitleTrack(index: 3, label: "English", language: "eng", isForced: false,
+                                  isSDH: false, isExternal: false, isDefault: true, isText: true, isEmbeddedInMP4: true)
+        fields["subtitles"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode([track, track]))
+        let restored = try JSONDecoder().decode(VideoItem.self, from: JSONSerialization.data(withJSONObject: fields))
+        #expect(restored.chapters == [Chapter(name: "Opening", start: 2)])
+        #expect(restored.subtitles == [track])
+    }
+
     @Test func aBlankNameOrAnotherKindIsRefused() {
         #expect(item { $0.name = "  " } == nil)
         #expect(item { $0.type = .audio } == nil)

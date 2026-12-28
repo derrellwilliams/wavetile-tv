@@ -81,3 +81,32 @@ public struct SubtitleChoices {
         id.wholeMatch(of: /[A-Za-z0-9_-]{1,128}/) != nil
     }
 }
+
+/// Keep explicit Off distinct from a missing preference. For an original MP4,
+/// embedded tracks are usable even if Jellyfin could not export their cues.
+public enum DownloadCaptions {
+    public static func selected(choice: SubtitleChoice?, saved: [SubtitleTrack], original: [SubtitleTrack]) -> SubtitleTrack? {
+        let embedded = original.filter(\.isEmbeddedInMP4)
+        let tracks = embedded + saved.filter { saved in !embedded.contains { $0.index == saved.index } }
+        if let resolved = choice?.resolve(in: tracks) {
+            return tracks.first { $0.index == resolved }
+        }
+        return tracks.first(where: \.isDefault) ?? tracks.first(where: \.isForced)
+    }
+
+    /// Prefer a unique language match. An exact track position is useful for
+    /// multiple variants of one language only when the track lists agree.
+    public static func nativeIndex(track: SubtitleTrack, original: [SubtitleTrack], languages: [String?]) -> Int? {
+        let embedded = original.filter(\.isEmbeddedInMP4)
+        guard let index = embedded.firstIndex(where: { $0.index == track.index }) else { return nil }
+        func code(_ value: String?) -> String? {
+            value.flatMap { Locale.Language(identifier: $0).languageCode?.identifier(.alpha3) }
+        }
+        let language = code(track.language)
+        let matches = languages.indices.filter { language != nil && code(languages[$0]) == language }
+        if matches.count == 1 && embedded.filter({ code($0.language) == language }).count == 1 { return matches.first }
+        guard languages.count == embedded.count,
+              zip(embedded, languages).allSatisfy({ code($0.language) == code($1) }) else { return nil }
+        return index
+    }
+}
