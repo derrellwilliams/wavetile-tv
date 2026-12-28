@@ -62,3 +62,11 @@ describe.skipIf(!existsSync(`${dir}/watched.csv`))("the real export (aggregates 
     expect(log.reduce((n, f) => n + f.rewatches, 0)).toBe(11);
   });
 });
+
+it("shares a match across editions by TMDB, keeps non-Latin names and skips ambiguous films", () => {
+  const rated = (name: string) => ({ name, year: 2000, watched: true, rating: 4, uri: "", rewatches: 0, watchlist: false });
+  const library = [{ ...movie("a", "夜", 2000), tmdb: "42" }, { ...movie("b", "Night", 2001), tmdb: "42" }, movie("c", "Other", 2000)];
+  const result = matchLibrary([rated("夜"), rated("Other"), rated("Other")], library);
+  expect([...result.byItem.keys()]).toEqual(["a", "b"]);
+  expect(result.missing).toHaveLength(2);
+});

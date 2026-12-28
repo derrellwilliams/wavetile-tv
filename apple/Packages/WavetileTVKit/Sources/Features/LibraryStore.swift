@@ -8,6 +8,7 @@ import VideoLibrary
 /// server), collections, the Kids choices, and favorite and watched changes made here.
 @Observable
 final class LibraryStore {
+    let letterboxd: LetterboxdStore
     let api: LibraryClient
     let cache: LibraryCache
     /// The account's profile picture; nil without one.
@@ -42,6 +43,7 @@ final class LibraryStore {
     init(session: ServerSession, token: String, auth: AuthService) {
         api = LibraryClient(session: session, token: token, auth: auth)
         let scope = "\(session.serverID)/\(session.userID)"
+        letterboxd = LetterboxdStore(api: api, scope: scope)
         cache = LibraryCache(scope: scope)
         kidsKey = "kids.\(session.serverID).\(session.userID)"
         kids = UserDefaults.standard.data(forKey: kidsKey).flatMap { try? JSONDecoder().decode(KidsRules.self, from: $0) } ?? KidsRules()
@@ -89,6 +91,7 @@ final class LibraryStore {
         do {
             let (movies, shows) = try await (movies, shows)
             self.movies = movies
+            letterboxd.update(movies)
             self.shows = shows
             cache.write(movies, .movies)
             cache.write(shows, .shows)

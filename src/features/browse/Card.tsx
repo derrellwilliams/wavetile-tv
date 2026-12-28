@@ -1,3 +1,5 @@
+import { averages, wantAverage } from "../../letterboxd/average";
+import { movieRatings } from "../../letterboxd/ratings";
 import { artSrc, cardText, type Art, type Item } from "../../api/items";
 import { Icon } from "../../design/components/Icon";
 import { token } from "../../design/tokens";
@@ -6,6 +8,7 @@ import { useHold } from "../../nav/hold";
 export type Shape = "poster" | "thumb" | "person";
 
 interface Props {
+  tmdb?: string | undefined;
   shape: Shape;
   art: Art | undefined;
   title: string;
@@ -25,13 +28,14 @@ interface Props {
 /// Artwork with a title under it: the thing every shelf and grid is made of. Focus frames the
 /// artwork in tan and lifts it slightly. Until the image arrives (or if there is none) the title
 /// shows in its place.
-export function Card({ shape, art, title, detail, onPress, onHold, progress, played, autoFocus, index, src: given }: Props) {
+export function Card({ tmdb, shape, art, title, detail, onPress, onHold, progress, played, autoFocus, index, src: given }: Props) {
   const press = useHold(onHold, onPress);
   const src = given ?? artSrc(art, token(`--${shape}-w`), token(`--${shape}-h`));
   return (
     <button
       class={`card card-${shape}`}
       type="button"
+      onFocus={() => wantAverage(tmdb)}
       data-focusable
       data-autofocus={autoFocus || undefined}
       data-index={index}
@@ -81,6 +85,10 @@ interface ItemProps {
 }
 
 export function ItemCard({ item, shape, onOpen, onHold, autoFocus, index, ownTitle }: ItemProps) {
+  const matched = item.type === "Movie" ? movieRatings.value.get(item.id) : undefined;
+  const tmdb = item.type === "Movie" ? item.tmdb ?? matched?.tmdb : undefined;
+  const score = tmdb && averages.value.get(tmdb)?.rating;
+  const mine = matched?.rating;
   const text = ownTitle
     ? { title: item.name, detail: item.episode !== undefined ? `Episode ${item.episode}` : "" }
     : cardText(item);
@@ -89,7 +97,8 @@ export function ItemCard({ item, shape, onOpen, onHold, autoFocus, index, ownTit
       shape={shape}
       art={shape === "poster" ? item.poster : (item.thumb ?? item.backdrop)}
       title={text.title}
-      detail={text.detail}
+      tmdb={tmdb}
+      detail={[text.detail, score && `LB ${score.toFixed(1)}`, mine && `You ${mine}`].filter(Boolean).join(" · ")}
       onPress={() => onOpen(item)}
       onHold={onHold && (() => onHold(item))}
       progress={item.progress}

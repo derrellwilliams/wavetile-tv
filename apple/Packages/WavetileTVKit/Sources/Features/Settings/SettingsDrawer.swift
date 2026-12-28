@@ -36,6 +36,8 @@ struct SettingsDrawer: View {
                 )
             }
 
+            LetterboxdSettings()
+
             Section("Appearance") {
                 Picker(selection: $app.theme) {
                     ForEach(Theme.all) { theme in

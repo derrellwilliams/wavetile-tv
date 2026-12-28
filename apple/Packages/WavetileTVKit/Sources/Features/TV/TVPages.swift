@@ -111,6 +111,7 @@ struct TVDetailView: View {
         }
         .ignoresSafeArea(edges: .top)
         .task {
+            store.letterboxd.prioritize(item)
             if model == nil {
                 let created = ItemDetailModel(item: item, store: store)
                 self.model = created
@@ -407,6 +408,7 @@ struct TVSettingsView: View {
 
     var body: some View {
         Form {
+            LetterboxdSettings()
             Section("Account") {
                 LabeledContent("Signed In As", value: session.userName)
                 LabeledContent("Server", value: session.serverName)

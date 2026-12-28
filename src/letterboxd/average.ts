@@ -23,7 +23,7 @@ const GAP = 4000;
 const BLOCKED_FOR = 24 * 60 * 60 * 1000;
 const FAILED_FOR = 10 * 60 * 1000;
 const MAX_ENTRIES = 20_000;
-const TMDB = /^\d{1,9}$/;
+const TMDB = /^[1-9]\d{0,8}$/;
 
 export function readAverages(raw: string | null): Map<string, Average> {
   const map = new Map<string, Average>();
@@ -49,12 +49,13 @@ export function readAverages(raw: string | null): Map<string, Average> {
 
 export const averages = signal<Map<string, Average>>(readAverages(load(KEY)));
 
-const fresh = (entry: Average | undefined, now: number) => !!entry && now - entry.at < TTL;
+const fresh = (entry: Average | undefined, now: number) =>
+  !!entry && entry.at <= now && now - entry.at < (entry.rating === null ? BLOCKED_FOR : TTL);
 
 /// The next film to look up: one being looked at first, then the library in order. Null when
 /// everything is fresh.
 export function pickNext(library: readonly string[], wanted: readonly string[], known: ReadonlyMap<string, Average>, now: number): string | null {
-  for (const id of wanted) if (TMDB.test(id) && !fresh(known.get(id), now)) return id;
+  for (const id of wanted) if (TMDB.test(id) && library.includes(id) && !fresh(known.get(id), now)) return id;
   for (const id of library) if (TMDB.test(id) && !fresh(known.get(id), now)) return id;
   return null;
 }
@@ -81,11 +82,12 @@ let library: string[] = [];
 let wanted: string[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 let busy = false;
+let nextAllowed = 0;
 
 /// The TMDB IDs of the library's movies, in the order to read them.
 export function setLibraryIds(ids: string[]): void {
-  library = ids;
-  libraryTotal.value = ids.length;
+  library = [...new Set(ids.filter(id => TMDB.test(id) && Number(id) > 0))];
+  libraryTotal.value = library.length;
   wake();
 }
 
@@ -97,7 +99,9 @@ export function wantAverage(id: string | undefined): void {
 }
 
 function wake(): void {
-  if (!timer && !busy) timer = setTimeout(step, 0);
+  if (busy) return;
+  clearTimeout(timer);
+  later(Math.max(0, nextAllowed - Date.now()));
 }
 
 function later(ms: number): void {
@@ -106,21 +110,27 @@ function later(ms: number): void {
 
 async function step(): Promise<void> {
   timer = undefined;
-  if (busy || !scraping.value) return;
+  if (busy || !scraping.value || !library.length) return;
   const now = Date.now();
-  const until = Number(load(PAUSE));
+  const until = Math.max(pausedUntil.value, Number(load(PAUSE)) || 0);
   if (until > now) return later(Math.min(until - now, 60 * 60 * 1000));
   const id = pickNext(library, wanted, averages.value, now);
-  if (!id) return;
+  if (!id) return later(60 * 60 * 1000);
   busy = true;
   try {
     const page = await film(Number(id));
     if (page.status === 403 || page.status === 429) {
       pause(BLOCKED_FOR);
+    } else if (page.status !== 200 && page.status !== 404) {
+      pause(FAILED_FOR);
     } else {
       const ok = page.status === 200 && typeof page.rating === "number" && page.rating >= 0.5 && page.rating <= 5;
       const next = new Map(averages.value);
-      next.set(id, {
+      const prior = next.get(id);
+      if (!ok && prior?.rating) {
+        // Retain the last good value and retry tomorrow.
+        next.set(id, { ...prior, at: Date.now() - TTL + BLOCKED_FOR });
+      } else next.set(id, {
         rating: ok ? page.rating : null,
         count: ok && typeof page.count === "number" && page.count >= 1 && page.count <= 1e9 ? page.count : null,
         at: Date.now(),
@@ -129,6 +139,7 @@ async function step(): Promise<void> {
       save(KEY, JSON.stringify([...next].map(([key, v]) => [key, v.rating, v.count, v.at])));
       wanted = wanted.filter((entry) => entry !== id);
     }
+    nextAllowed = Date.now() + GAP;
     busy = false;
     later(GAP);
   } catch {
@@ -136,5 +147,21 @@ async function step(): Promise<void> {
     busy = false;
     pause(FAILED_FOR);
     later(FAILED_FOR);
+  }
+}
+
+export function mergeAverages(remote: ReadonlyMap<string, Average>): void {
+  const next = new Map(averages.value);
+  let changed = false;
+  for (const [id, entry] of remote) {
+    const local = next.get(id);
+    if (entry.rating && entry.at <= Date.now() && (!local?.rating || entry.at > local.at)) {
+      next.set(id, entry);
+      changed = true;
+    }
+  }
+  if (changed) {
+    averages.value = next;
+    save(KEY, JSON.stringify([...next].map(([key, v]) => [key, v.rating, v.count, v.at])));
   }
 }

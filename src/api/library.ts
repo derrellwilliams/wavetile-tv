@@ -12,8 +12,8 @@ const SHELF = "24";
 const PAGE = 2000;
 const MAX_PAGES = 15;
 /// Lists hold what sorting, filtering and (later) matching need. Overviews stay out: too heavy.
-const LIST_FIELDS = "SortName,Genres,DateCreated,ProviderIds";
-const SHELF_FIELDS = "Overview,Genres";
+const LIST_FIELDS = "SortName,Genres,DateCreated,ProviderIds,OriginalTitle";
+const SHELF_FIELDS = "Overview,Genres,ProviderIds";
 const DETAIL_FIELDS = "Overview,Genres,People,ProviderIds,DateCreated,SortName,MediaSources,Chapters";
 const IMAGES: Query = { enableImageTypes: "Primary,Backdrop,Thumb,Logo", imageTypeLimit: "1" };
 
@@ -93,15 +93,16 @@ export const seasons = (session: Session, seriesId: string) => list(session, `/S
 export const episodes = (session: Session, seriesId: string, seasonId: string) =>
   list(session, `/Shows/${seriesId}/Episodes`, { seasonId, fields: "Overview" });
 
-export const similar = (session: Session, id: string) => list(session, `/Items/${id}/Similar`, { limit: "16" });
+export const similar = (session: Session, id: string) => list(session, `/Items/${id}/Similar`, { limit: "16", fields: "ProviderIds" });
 
 /// What a collection holds.
 export const children = (session: Session, parentId: string) =>
-  list(session, "/Items", { parentId, sortBy: "PremiereDate,SortName", limit: "200" });
+  list(session, "/Items", { parentId, fields: "ProviderIds", sortBy: "PremiereDate,SortName", limit: "200" });
 
 export const withPerson = (session: Session, personId: string) =>
   list(session, "/Items", {
     personIds: personId,
+    fields: "ProviderIds",
     includeItemTypes: "Movie,Series",
     recursive: "true",
     sortBy: "PremiereDate",
@@ -118,7 +119,7 @@ export interface SearchResults {
 
 export async function search(session: Session, term: string): Promise<SearchResults> {
   const find = (types: string) =>
-    list(session, "/Items", { searchTerm: term, includeItemTypes: types, recursive: "true", limit: SHELF });
+    list(session, "/Items", { searchTerm: term, fields: "ProviderIds", includeItemTypes: types, recursive: "true", limit: SHELF });
   const [movies, shows, found, people] = await Promise.all([
     find("Movie"),
     find("Series"),
