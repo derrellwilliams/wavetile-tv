@@ -1,5 +1,5 @@
 {
-  "originHash" : "7d0e51a124820a6226d800319b18fa20ccc4ad0e53a2a35e858d80310505bcde",
+  "originHash" : "d128a811144eacf1ea58e2187ff2a9b24d90f7e20672a8c94025293f2b05c23f",
   "pins" : [
     {
       "identity" : "get",
@@ -78,8 +78,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/weichsel/ZIPFoundation.git",
       "state" : {
-        "revision" : "22787ffb59de99e5dc1fbfe80b19c97a904ad48d",
-        "version" : "0.9.20"
+        "revision" : "e7048f0569f0ba37df26f8357f560b9d25e9a284",
+        "version" : "0.9.21"
       }
     }
   ],
