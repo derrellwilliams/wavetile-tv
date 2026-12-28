@@ -98,6 +98,8 @@ struct TVHomeView: View {
     @Environment(LibraryStore.self) private var store
     let model: HomeModel
     @State private var spotlightIndex = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     var body: some View {
         ScrollView {
@@ -114,20 +116,28 @@ struct TVHomeView: View {
         }
         .ignoresSafeArea(edges: .top)
         .overlay {
-            if !model.hasLoaded, model.isEmpty {
+            if model.failed || (store.refreshFailed && model.isEmpty) {
+                VStack(spacing: theme.spacing.lg) {
+                    Text("Can’t Reach Your Server").textStyle(.largeTitle)
+                    Text("Check that it’s running and this Apple TV is on the same network.")
+                    Button("Try Again") { Task { await model.load() } }.buttonStyle(.tvTinted)
+                }
+            } else if !model.hasLoaded, model.isEmpty {
                 LoadingMark(size: theme.tv.mark)
-            } else if model.failed {
-                TVEmptyState("Can’t Reach Your Server", message: "Check that it’s running and this Apple TV is on the same network.")
+            } else if model.isEmpty {
+                TVEmptyState("Nothing Here Yet", message: "Add movies or shows to your server to see them here.")
             }
         }
         .task { await model.load() }
         .task(id: model.spotlight.count) {
             // The spotlight moves on to the next film every few seconds, as on the TV app.
-            guard model.upNext.isEmpty, model.spotlight.count > 1 else { return }
+            guard !reduceMotion, !voiceOver, model.upNext.isEmpty, model.spotlight.count > 1 else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(theme.tv.spotlightSeconds))
                 guard !Task.isCancelled else { return }
-                withAnimation(theme.motion.smooth) { spotlightIndex = (spotlightIndex + 1) % model.spotlight.count }
+                let count = model.spotlight.count
+                guard count > 1, model.upNext.isEmpty, !reduceMotion, !voiceOver else { return }
+                withAnimation(theme.motion.smooth) { spotlightIndex = (spotlightIndex + 1) % count }
             }
         }
     }

@@ -13,8 +13,9 @@ struct LetterboxdSettings: View {
         Section {
             Toggle("Letterboxd Averages", isOn: $ratings.enabled)
             Text(ratings.coverage)
+            Text(ratings.historySummary)
             #if os(iOS)
-            Button("Import Ratings") { picking = true }
+            Button("Import Letterboxd Data") { picking = true }
                 .disabled(store.movies?.isEmpty != false)
                 .fileImporter(isPresented: $picking, allowedContentTypes: [.zip, .commaSeparatedText]) { result in
                     guard let url = try? result.get() else { return }
@@ -37,7 +38,7 @@ struct LetterboxdSettings: View {
             Text("Letterboxd")
         } footer: {
             #if os(iOS)
-            Text("Choose your export ZIP or ratings.csv. Matched ratings replace your previous import and sync through your Jellyfin account.")
+            Text("An export ZIP imports ratings, watched dates and your watchlist. A ratings.csv file updates ratings only. Matches sync through your Jellyfin account.")
             #else
             Text("Import your ratings on iPhone using the same Jellyfin account.")
             #endif

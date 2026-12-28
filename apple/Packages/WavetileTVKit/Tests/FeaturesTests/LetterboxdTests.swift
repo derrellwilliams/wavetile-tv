@@ -49,6 +49,45 @@ import VideoLibrary
         #expect(LetterboxdClient.recent(entry + "5.5" + end).isEmpty)
     }
 
+    @Test func watchHistory() throws {
+        var history = LetterboxdHistory(watched: ["42": "2024-02-29"], watchlist: ["42", "9"])
+        func entry(_ id: String, _ date: String) -> String {
+            "<item><tmdb:movieId>\(id)</tmdb:movieId><letterboxd:watchedDate>\(date)</letterboxd:watchedDate></item>"
+        }
+        history.refresh(entry("42", "2025-01-01") + entry("42", "2024-10-01") + entry("9", "2025-02-29") + entry("3", "2026-01-01"), library: ["42", "9"])
+        #expect(history.watched == ["42": "2025-01-01"])
+        #expect(history.watchlist == ["9"])
+        #expect(LetterboxdHistory.checked(try JSONEncoder().encode(history)) == history)
+        history.watchlist.insert("../9")
+        #expect(LetterboxdHistory.checked(try JSONEncoder().encode(history)) == nil)
+    }
+
+    @Test func rewatchAndLibraryFilters() throws {
+        var dto = BaseItemDto()
+        dto.type = .movie
+        dto.productionYear = 2000
+        dto.name = "Original"
+        dto.id = String(repeating: "b", count: 32)
+        dto.providerIDs = ["TMDB": "42"]
+        let first = try #require(VideoItem(dto))
+        dto.name = "Another"
+        dto.id = String(repeating: "a", count: 32)
+        dto.providerIDs = ["TMDB": "9"]
+        let items = [try #require(VideoItem(dto)), first]
+        let csv = "Name,Year,Watched Date\nOriginal,2000,2024-02-29\nOriginal,2000,2022-01-01"
+        let dates = try LetterboxdImport.rows(csv, movies: items, field: "Watched Date")
+        #expect(dates == ["42": "2024-02-29"])
+        #expect(LibraryArrangement.movies.apply(to: items, watched: Set(dates.keys)).compactMap(\.tmdb) == ["9"])
+        #expect(LibraryArrangement(seen: .watchlist).apply(to: items, watchlist: ["9"]).compactMap(\.tmdb) == ["9"])
+        #expect(LibraryArrangement(sort: .personal).apply(to: items, values: ["42": 4]).compactMap(\.tmdb) == ["42", "9"])
+    }
+
+    @Test func privateErrorsStayOutOfLogs() {
+        let error = NSError(domain: "private-server", code: 403, userInfo: [NSLocalizedDescriptionKey: "token"])
+        #expect(!Log.publicText(error).contains("private-server"))
+        #expect(!Log.publicText(error).contains("token"))
+    }
+
     @Test func cacheLifetime() {
         let day = 86400000.0
         #expect(LetterboxdStore.Score(rating: nil, at: 0).due(day))

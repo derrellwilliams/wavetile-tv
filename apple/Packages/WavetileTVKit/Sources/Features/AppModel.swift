@@ -136,6 +136,7 @@ public final class AppModel {
         // Downloads belong to this account.
         account.downloads.signOut()
         // The cached library belongs to this account too.
+        account.library.letterboxd.signOut()
         account.library.cache.clear()
         // Artwork belongs to this account; don't leave it on disk.
         ImageCaching.removeAll()

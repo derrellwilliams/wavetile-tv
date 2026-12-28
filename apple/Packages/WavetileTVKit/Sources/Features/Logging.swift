@@ -10,7 +10,7 @@ enum Log {
     /// failing URL (the server's address and item IDs), so only its code is kept.
     static func publicText(_ error: any Error) -> String {
         let bridged = error as NSError
-        guard bridged.domain == NSURLErrorDomain else { return String(describing: error) }
+        guard bridged.domain == NSURLErrorDomain else { return "\(type(of: error)) \(bridged.code)" }
         return "\(bridged.domain) \(bridged.code)"
     }
 }

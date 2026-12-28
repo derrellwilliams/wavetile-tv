@@ -1,8 +1,19 @@
 import Foundation
 import Testing
+import JellyfinAPI
 @testable import JellyfinKit
 
 struct PreferencesAPITests {
+    @Test func remoteSubtitleIdentifiers() {
+        var info = RemoteSubtitleInfo()
+        for id in ["../movie", "abc?api_key", "bad%2fpath", ".", String(repeating: "a", count: 201)] {
+            info.id = id
+            #expect(SubtitleResult(info) == nil)
+        }
+        info.id = "OpenSubtitles_1234.srt"
+        #expect(SubtitleResult(info)?.id == info.id)
+    }
+
     /// What Jellyfin returns for a client's record: it adds Jellyfin Web's settings to every
     /// CustomPrefs, null when unset.
     @Test func nullCustomPrefsFromTheServerAreDropped() throws {

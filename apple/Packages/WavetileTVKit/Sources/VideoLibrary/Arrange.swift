@@ -4,7 +4,7 @@ import Foundation
 /// list is already in memory, so changing the order or a filter never waits for the server.
 public struct LibraryArrangement: Hashable, Sendable, Codable {
     public enum Sort: String, CaseIterable, Sendable, Codable {
-        case name, added, year, rating, runtime
+        case name, added, year, rating, runtime, letterboxd, personal, watchedDate
 
         public var title: String {
             switch self {
@@ -13,18 +13,22 @@ public struct LibraryArrangement: Hashable, Sendable, Codable {
             case .year: "Year"
             case .rating: "Rating"
             case .runtime: "Runtime"
+            case .letterboxd: "Letterboxd Rating"
+            case .personal: "My Rating"
+            case .watchedDate: "Last Watched"
             }
         }
     }
 
     public enum Seen: String, CaseIterable, Sendable, Codable {
-        case any, watched, unwatched
+        case any, watched, unwatched, watchlist
 
         public var title: String {
             switch self {
             case .any: "All"
             case .watched: "Watched"
             case .unwatched: "Unwatched"
+            case .watchlist: "Letterboxd Watchlist"
             }
         }
     }
@@ -51,13 +55,15 @@ public struct LibraryArrangement: Hashable, Sendable, Codable {
     }
 
     /// The items to show, in order. Items missing the sorted value go last; ties go by name.
-    public func apply(to items: [VideoItem]) -> [VideoItem] {
+    public func apply(to items: [VideoItem], watched: Set<String> = [], watchlist: Set<String> = [], values: [String: Double] = [:]) -> [VideoItem] {
         let shown = items.filter { item in
-            (decade == nil || item.year.map { $0 / 10 * 10 } == decade)
-                && (seen == .any || item.isPlayed == (seen == .watched))
+            let id = item.kind == .movie ? item.tmdb ?? "" : ""
+            let played = item.isPlayed || watched.contains(id)
+            return (decade == nil || item.year.map { $0 / 10 * 10 } == decade)
+                && (seen == .watchlist ? watchlist.contains(id) : seen == .any || played == (seen == .watched))
                 && (!favoritesOnly || item.isFavorite)
         }
-        guard let value = Self.value(sort) else { return shown.sorted(by: Self.byName) }
+        guard let value = Self.value(sort, values: values) else { return shown.sorted(by: Self.byName) }
         let descending = sort != .runtime
         return shown.sorted { a, b in
             switch (value(a), value(b)) {
@@ -74,8 +80,9 @@ public struct LibraryArrangement: Hashable, Sendable, Codable {
         Set(items.compactMap { $0.year.map { $0 / 10 * 10 } }).sorted(by: >)
     }
 
-    private static func value(_ sort: Sort) -> ((VideoItem) -> Double?)? {
+    private static func value(_ sort: Sort, values: [String: Double]) -> ((VideoItem) -> Double?)? {
         switch sort {
+        case .letterboxd, .personal, .watchedDate: { values[$0.tmdb ?? ""] }
         case .name: nil
         case .added: { $0.added?.timeIntervalSince1970 }
         case .year: { $0.year.map(Double.init) }

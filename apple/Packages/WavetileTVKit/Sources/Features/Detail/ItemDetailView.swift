@@ -13,6 +13,7 @@ struct ItemDetailView: View {
     @Environment(DownloadsStore.self) private var downloads
     @Environment(\.actions) private var actions
     @Environment(PlayerModel.self) private var player
+    @State private var subtitleTools = false
     @State private var streaming = false
     @State private var pendingStream: PlanOptions?
     @State private var model: ItemDetailModel?
@@ -29,7 +30,7 @@ struct ItemDetailView: View {
                     }
                 }
                 playButtons(item, model: model)
-                if item.isPlayable { SubtitleMenu(item: item).id(item.subtitles) }
+                if item.isPlayable { SubtitleMenu(item: item).id(item.subtitles).id(subtitleTools) }
             }
         } rest: {
             if let overview = item.overview {
@@ -92,6 +93,7 @@ struct ItemDetailView: View {
                 moreMenu(item, model: model)
             }
         }
+        .sheet(isPresented: $subtitleTools) { SubtitleTools(item: item, model: model) }
         .sheet(isPresented: $streaming, onDismiss: {
             guard let pendingStream else { return }
             self.pendingStream = nil
@@ -142,6 +144,7 @@ struct ItemDetailView: View {
     private func moreMenu(_ item: VideoItem, model: ItemDetailModel) -> some View {
         Menu {
             if item.isPlayable {
+                Button("Subtitle Options") { subtitleTools = true }
                 Button("Stream from Server") { streaming = true }
                     .requiresServer()
                 let chapters = item.chapters.isEmpty ? downloads.record(item.id)?.item.chapters ?? [] : item.chapters

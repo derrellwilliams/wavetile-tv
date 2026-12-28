@@ -55,8 +55,10 @@ public struct DownloadFolder: Sendable {
 
     public func readCues(itemID: String, index: Int) -> [Cue] {
         guard let name = cuesName(itemID, index), let data = try? Data(contentsOf: url.appending(path: name)),
-              let cues = try? JSONDecoder().decode([Cue].self, from: data) else { return [] }
-        return Array(cues.prefix(Cues.maxCues)).sorted { $0.start < $1.start }
+              data.count <= 4 * Cues.maxFile, let cues = try? JSONDecoder().decode([Cue].self, from: data) else { return [] }
+        return cues.prefix(Cues.maxCues).filter {
+            $0.start >= 0 && $0.end > $0.start && $0.end <= Cues.maxSeconds && $0.text.count <= Cues.maxText + Cues.maxLines
+        }.sorted { $0.start < $1.start }
     }
 
     private func cuesName(_ itemID: String, _ index: Int) -> String? {

@@ -69,7 +69,8 @@ struct SectionView: View {
     private var shown: [VideoItem] {
         let items = store.current(source ?? [])
         switch section {
-        case .movies, .shows: return arrangement.apply(to: items)
+        case .movies: return store.letterboxd.arrange(items, using: arrangement)
+        case .shows: return arrangement.apply(to: items)
         case .favorites: return items.filter(\.isFavorite)
         case .collections: return items
         }
@@ -78,10 +79,10 @@ struct SectionView: View {
     private var arrangeMenu: some View {
         Menu {
             Picker("Sort", selection: $arrangement.sort) {
-                ForEach(LibraryArrangement.Sort.allCases, id: \.self) { Text($0.title).tag($0) }
+                ForEach(LibraryArrangement.Sort.allCases.filter { section == .movies || ![.letterboxd, .personal, .watchedDate].contains($0) }, id: \.self) { Text($0.title).tag($0) }
             }
             Picker("Show", selection: $arrangement.seen) {
-                ForEach(LibraryArrangement.Seen.allCases, id: \.self) { Text($0.title).tag($0) }
+                ForEach(LibraryArrangement.Seen.allCases.filter { section == .movies || $0 != .watchlist }, id: \.self) { Text($0.title).tag($0) }
             }
             Toggle("Favorites Only", isOn: $arrangement.favoritesOnly)
             Picker("Decade", selection: $arrangement.decade) {

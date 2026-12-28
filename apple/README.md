@@ -1,9 +1,10 @@
-# Wavetile TV for iPhone
+# Wavetile TV for iPhone and Apple TV
 
-The native app (SwiftUI, iOS 26.1+). The Apple TV app will join it here.
+The native apps (SwiftUI, iOS 26.1+ and tvOS 26.1+), from one package. Schemes `WavetileTV-iOS` and `WavetileTV-tvOS`; both are internal TestFlight only.
 
-- `project.yml` makes the Xcode project: run `xcodegen generate --spec apple/project.yml` after adding files to `AppiOS/` or changing settings. The `.xcodeproj` is not committed.
-- `Packages/WavetileTVKit` holds all the code: `DesignSystem`, `JellyfinKit` (sign-in, server checks), `VideoLibrary` (checked items, queries) and `Features` (screens).
+- `project.yml` makes the Xcode project: run `xcodegen generate --spec apple/project.yml` after adding files to `AppiOS/`, `ApptvOS/` or `UITests/`, or changing settings. The `.xcodeproj` is not committed.
+- `Packages/WavetileTVKit` holds all the code: `DesignSystem`, `JellyfinKit` (sign-in, server checks), `VideoLibrary` (checked items, queries), `VideoPlayback` (device profile, plans, reports), `VideoDownloads` (iPhone only in practice) and `Features` (models and screens). iPhone screens sit behind `#if os(iOS)`; Apple TV screens are in `Features/TV/` behind `#if os(tvOS)`.
+- `UITests/` holds the navigation tests for both apps (Siri Remote presses on Apple TV).
 - `node apple/scripts/icons.mjs` rebuilds the icon set from `Glyph.swift`. `npm run icons` draws the app icon.
 - `python3 apple/scripts/grid-lint.py` flags literal sizes in `Features`.
 

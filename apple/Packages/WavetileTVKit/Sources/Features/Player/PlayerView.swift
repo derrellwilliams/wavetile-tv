@@ -141,6 +141,8 @@ final class PlayerPresentation: NSObject, AVPlayerViewControllerDelegate {
         label.font = BrandFont.uiFont(.title2, weight: .regular)
         label.adjustsFontForContentSizeCategory = true
         // The Dark theme's tan, never white, with a shadow so it reads on a bright picture.
+        label.font = label.font.withSize(label.font.pointSize * CaptionSettings.scale)
+        if CaptionSettings.background { label.backgroundColor = UIColor.black.withAlphaComponent(0.8) }
         label.textColor = UIColor(Theme.dark.palette.textPrimary)
         label.layer.shadowColor = UIColor.black.cgColor
         label.layer.shadowOpacity = 0.9

@@ -37,11 +37,11 @@ final class HomeModel {
             .filter { !store.isDismissed($0) }
     }
 
-    var spotlight: [VideoItem] { HomeShelves.spotlight(store.current(store.movies ?? [])) }
+    var spotlight: [VideoItem] { HomeShelves.spotlight(store.letterboxd.unseen(store.current(store.movies ?? []))) }
 
     var newToYou: [VideoItem] {
         let spotlit = Set(spotlight.map(\.id))
-        return Array(HomeShelves.unwatchedMovies(store.current(store.movies ?? [])).filter { !spotlit.contains($0.id) }.prefix(HomeShelves.count))
+        return Array(HomeShelves.unwatchedMovies(store.letterboxd.unseen(store.current(store.movies ?? []))).filter { !spotlit.contains($0.id) }.prefix(HomeShelves.count))
     }
 
     var recentlyAdded: [VideoItem] {

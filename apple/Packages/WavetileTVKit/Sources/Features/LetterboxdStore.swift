@@ -12,6 +12,8 @@ final class LetterboxdStore {
     private var movieIDs = [String: String]()
     private var scores = [String: Score]()
     private var mine = [String: Double]()
+    private var history = LetterboxdHistory()
+    private var signedOut = false
     private var dirty = false
     private var nextFeed = Date.distantPast
     private(set) var username = ""
@@ -40,7 +42,8 @@ final class LetterboxdStore {
         let key = "letterboxd." + scope
         self.key = key
         let defaults = UserDefaults.standard
-        username = defaults.string(forKey: key + ".username") ?? ""
+        // Checked again on read: it goes into a letterboxd.com address.
+        username = defaults.string(forKey: key + ".username").flatMap { $0.wholeMatch(of: /[A-Za-z0-9_]{1,40}/) != nil ? $0 : nil } ?? ""
         nextFeed = defaults.object(forKey: key + ".nextFeed") as? Date ?? .distantPast
         dirty = defaults.bool(forKey: key + ".dirty")
         enabled = !defaults.bool(forKey: key + ".off")
@@ -50,7 +53,17 @@ final class LetterboxdStore {
             scores = cached.filter { $0.value.rating.map { (0.5...5).contains($0) } ?? true }
         }
         unsavedImport = defaults.bool(forKey: key + ".pending")
+        if let data = defaults.data(forKey: key + ".history"), let saved = LetterboxdHistory.checked(data) { history = saved }
         mine = Self.personal(defaults.string(forKey: key + ".mine"))
+    }
+
+    func signOut() {
+        signedOut = true
+        for suffix in ["mine", "history", "pending", "username", "nextFeed", "scores", "dirty"] {
+            UserDefaults.standard.removeObject(forKey: key + "." + suffix)
+        }
+        history = LetterboxdHistory()
+        mine = [:]
     }
 
     static func personal(_ raw: String?) -> [String: Double] {
@@ -82,6 +95,24 @@ final class LetterboxdStore {
             (pauseUntil > now ? " · Paused" : "")
     }
 
+    var historySummary: String { "\(history.watched.count) watched · \(history.watchlist.count) on watchlist" }
+
+    func unseen(_ items: [VideoItem]) -> [VideoItem] {
+        items.filter { history.watched[$0.tmdb ?? ""] == nil }
+    }
+
+    func arrange(_ items: [VideoItem], using arrangement: LibraryArrangement) -> [VideoItem] {
+        let snapshot = history
+        let values: [String: Double]
+        switch arrangement.sort {
+        case .letterboxd: values = scores.compactMapValues(\.rating)
+        case .personal: values = mine
+        case .watchedDate: values = snapshot.watched.compactMapValues { Double($0.replacingOccurrences(of: "-", with: "")) }
+        default: values = [:]
+        }
+        return arrangement.apply(to: items, watched: Set(snapshot.watched.keys), watchlist: snapshot.watchlist, values: values)
+    }
+
     private var now: Double { Date().timeIntervalSince1970 * 1000 }
 
     func prioritize(_ movie: VideoItem) {
@@ -95,6 +126,10 @@ final class LetterboxdStore {
             result.append((compact ? "LB " : "Letterboxd ") + String(format: "%.1f", rating) + (compact ? "" : "/5"))
         }
         if let rating = mine[id] { result.append(String(format: "You %.1f", rating)) }
+        if !compact {
+            if let date = history.watched[id] { result.append("Watched " + date) }
+            if history.watchlist.contains(id) { result.append("Watchlist") }
+        }
         return result
     }
 
@@ -129,7 +164,7 @@ final class LetterboxdStore {
         UserDefaults.standard.set(nextFeed, forKey: key + ".nextFeed")
         do {
             let (status, xml) = try await LetterboxdClient.page(user + "/rss")
-            guard username == user, !Task.isCancelled else { return }
+            guard !signedOut, username == user, !Task.isCancelled else { return }
             if status == 403 || status == 429 {
                 pauseUntil = now + 86400000
                 UserDefaults.standard.set(pauseUntil, forKey: key + ".pause")
@@ -138,12 +173,17 @@ final class LetterboxdStore {
             let library = Set(ids)
             let latest = LetterboxdClient.recent(xml).filter { library.contains($0.key) }
             let merged = mine.merging(latest) { _, new in new }
-            if merged != mine { try stage(merged) }
+            var refreshed = history
+            refreshed.refresh(xml, library: library)
+            if merged != mine || refreshed != history { try stage(merged, refreshed) }
             feedMessage = "Recent ratings checked."
         } catch { feedMessage = "Couldn’t refresh the feed. Check the username." }
     }
 
-    private func stage(_ ratings: [String: Double]) throws {
+    private func stage(_ ratings: [String: Double], _ updated: LetterboxdHistory) throws {
+        let data = try JSONEncoder().encode(updated)
+        history = updated
+        UserDefaults.standard.set(data, forKey: key + ".history")
         let raw = String(decoding: try JSONEncoder().encode(ratings), as: UTF8.self)
         mine = ratings
         unsavedImport = true
@@ -155,11 +195,16 @@ final class LetterboxdStore {
     func load(_ url: URL, movies: [VideoItem]) async {
         message = "Matching ratings…"
         do {
-            let matched = try await LetterboxdImport.load(url, movies: movies)
-            guard !matched.isEmpty else { message = "No matches. Your previous ratings are unchanged."; return }
-            try stage(matched)
+            let imported = try await LetterboxdImport.library(url, movies: movies)
+            guard !signedOut else { return }
+            let matched = imported.ratings ?? [:]
+            guard !matched.isEmpty || imported.history?.isEmpty == false || imported.watchlist?.isEmpty == false else { message = "No matches. Your previous ratings are unchanged."; return }
+            var updated = history
+            if let watched = imported.history { updated.watched = watched }
+            if let watchlist = imported.watchlist { updated.watchlist = watchlist }
+            try stage(matched.isEmpty ? mine : matched, updated)
             nextFeed = .distantPast
-            message = "Matched \(mine.count) films. Waiting to sync."
+            message = "Matched \(mine.count) ratings. Waiting to sync."
             nextSync = .distantPast
         } catch { message = "Couldn’t read ratings. Choose the Letterboxd ZIP or ratings.csv." }
     }
@@ -167,7 +212,7 @@ final class LetterboxdStore {
 
     /// Owned by the signed-in view. Cancellation stops the queue on sign-out.
     func run() async {
-        while !Task.isCancelled {
+        while !Task.isCancelled && !signedOut {
             if !ids.isEmpty {
                 if Date() >= nextSync { await sync() }
                 #if os(iOS)
@@ -193,7 +238,7 @@ final class LetterboxdStore {
     private func fetch(_ id: String) async {
         do {
             let (status, page) = try await LetterboxdClient.page("tmdb/" + id)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !signedOut else { return }
             switch status {
             case 403, 429: pauseUntil = now + 86400000
             case 200, 404:
@@ -207,7 +252,7 @@ final class LetterboxdStore {
             default: pauseUntil = now + 600000
             }
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !signedOut else { return }
             pauseUntil = now + 600000
         }
         UserDefaults.standard.set(pauseUntil, forKey: key + ".pause")
@@ -221,8 +266,8 @@ final class LetterboxdStore {
     private func sync() async {
         nextSync = Date().addingTimeInterval(120)
         do {
-            var prefs = try await api.customPreferences(id: Self.record)
-            guard !Task.isCancelled else { return }
+            let prefs = try await api.customPreferences(id: Self.record)
+            guard !Task.isCancelled, !signedOut else { return }
             if let raw = prefs["lbScores"], raw.utf8.count <= 2000000,
                let rows = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [[Any]], rows.count <= 20000 {
                 for row in rows where row.count == 4 {
@@ -234,6 +279,11 @@ final class LetterboxdStore {
                 }
                 saveScores()
             }
+            if !unsavedImport, let raw = prefs["lbHistory"], raw.utf8.count <= 1500000,
+               let updated = LetterboxdHistory.checked(Data(raw.utf8)), updated != history {
+                history = updated
+                UserDefaults.standard.set(Data(raw.utf8), forKey: key + ".history")
+            }
             if !unsavedImport, let raw = prefs["lbMine"], raw.utf8.count <= 500000 {
                 let checked = Self.personal(raw)
                 if !checked.isEmpty || raw == "{}" {
@@ -242,22 +292,26 @@ final class LetterboxdStore {
                 }
             }
             if dirty || unsavedImport {
+                var changes = [String: String]()
                 let sendingImport = unsavedImport
                 let snapshot = mine
+                let savedHistory = history
                 if unsavedImport {
-                    prefs["lbMine"] = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
+                    changes["lbHistory"] = String(decoding: try JSONEncoder().encode(savedHistory), as: UTF8.self)
+                    changes["lbMine"] = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
                 }
                 if dirty {
                     let rows: [[Any]] = scores.compactMap { id, entry in
                         guard let rating = entry.rating else { return nil }
                         return [id, rating, NSNull(), entry.at]
                     }
-                    prefs["lbScores"] = String(decoding: try JSONSerialization.data(withJSONObject: rows), as: UTF8.self)
+                    changes["lbScores"] = String(decoding: try JSONSerialization.data(withJSONObject: rows), as: UTF8.self)
                 }
-                try await api.saveCustomPreferences(prefs, id: Self.record)
+                try await api.mergeCustomPreferences(changes, id: Self.record)
+                guard !signedOut else { return }
                 dirty = false
                 UserDefaults.standard.set(false, forKey: key + ".dirty")
-                if sendingImport && mine == snapshot && prefs["lbMine"] != nil {
+                if sendingImport && history == savedHistory && mine == snapshot {
                     unsavedImport = false
                     UserDefaults.standard.set(false, forKey: key + ".pending")
                     message = "Synced \(mine.count) ratings."

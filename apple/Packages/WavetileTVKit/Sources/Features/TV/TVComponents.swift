@@ -16,6 +16,7 @@ struct TVTintedButtonStyle: ButtonStyle {
 private struct TVTintedBody: View {
     @Environment(\.theme) private var theme
     @Environment(\.isFocused) private var isFocused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let configuration: ButtonStyleConfiguration
 
     var body: some View {
@@ -26,9 +27,9 @@ private struct TVTintedBody: View {
             .padding(.horizontal, theme.spacing.lg)
             .frame(minHeight: theme.tv.control)
             .background(isFocused ? theme.palette.accent : theme.palette.tint, in: .rect(cornerRadius: theme.tv.radius))
-            .scaleEffect(configuration.isPressed ? theme.tv.pressScale : isFocused ? theme.tv.focusScale : 1)
-            .animation(theme.motion.snappy, value: isFocused)
-            .animation(theme.motion.snappy, value: configuration.isPressed)
+            .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? theme.tv.pressScale : isFocused ? theme.tv.focusScale : 1)
+            .animation(reduceMotion ? nil : theme.motion.snappy, value: isFocused)
+            .animation(reduceMotion ? nil : theme.motion.snappy, value: configuration.isPressed)
     }
 }
 
@@ -46,14 +47,15 @@ struct TVCardButtonStyle: ButtonStyle {
 private struct TVCardBody: View {
     @Environment(\.theme) private var theme
     @Environment(\.isFocused) private var isFocused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let configuration: ButtonStyleConfiguration
 
     var body: some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? theme.tv.pressScale : isFocused ? theme.tv.focusScale : 1, anchor: .top)
+            .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? theme.tv.pressScale : isFocused ? theme.tv.focusScale : 1, anchor: .top)
             .environment(\.tvCardFocused, isFocused)
-            .animation(theme.motion.snappy, value: isFocused)
-            .animation(theme.motion.snappy, value: configuration.isPressed)
+            .animation(reduceMotion ? nil : theme.motion.snappy, value: isFocused)
+            .animation(reduceMotion ? nil : theme.motion.snappy, value: configuration.isPressed)
     }
 }
 
@@ -159,6 +161,8 @@ struct TVArtCard: View {
             .lineLimit(1)
         }
         .frame(width: width, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(progress.map { String(format: "%.0f percent played", $0 * 100) } ?? "")
     }
 }
 

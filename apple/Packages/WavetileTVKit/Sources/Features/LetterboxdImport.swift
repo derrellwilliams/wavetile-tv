@@ -7,29 +7,51 @@ nonisolated enum LetterboxdImport {
     enum Failure: Error { case invalid }
     private static let limit = 10 * 1024 * 1024
 
+    struct Library: Sendable {
+        var ratings: [String: Double]?
+        var history: [String: String]?
+        var watchlist: Set<String>?
+    }
+
     @concurrent static func load(_ url: URL, movies: [VideoItem]) async throws -> [String: Double] {
+        try await library(url, movies: movies).ratings ?? [:]
+    }
+
+    @concurrent static func library(_ url: URL, movies: [VideoItem]) async throws -> Library {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize
         guard let size, size <= 50 * 1024 * 1024 else { throw Failure.invalid }
-        var data = Data()
-        if url.pathExtension.lowercased() == "zip" {
-            let archive = try Archive(url: url, accessMode: .read)
-            guard let entry = archive.first(where: {
-                $0.type == .file && $0.path.split(separator: "/").last == "ratings.csv"
-                    && !$0.path.contains("deleted/") && !$0.path.contains("__MACOSX")
-            }), entry.uncompressedSize <= limit else { throw Failure.invalid }
+        if url.pathExtension.lowercased() != "zip" {
+            guard size <= limit else { throw Failure.invalid }
+            return Library(ratings: try match(String(contentsOf: url, encoding: .utf8), movies: movies))
+        }
+        let archive = try Archive(url: url, accessMode: .read)
+        var result = Library()
+        var found = Set<String>()
+        var diary = [String: String]()
+        for (index, entry) in archive.enumerated() {
+            guard index < 4096 else { throw Failure.invalid }
+            let parts = entry.path.split(separator: "/")
+            guard entry.type == .file, let name = parts.last.map(String.init),
+                  ["ratings.csv", "watched.csv", "watchlist.csv", "diary.csv"].contains(name),
+                  parts.count == 1 || (parts.count == 2 && parts[0].hasPrefix("letterboxd-")) else { continue }
+            guard found.insert(name).inserted, entry.uncompressedSize <= limit else { throw Failure.invalid }
+            var data = Data()
             let crc = try archive.extract(entry) { chunk in
                 guard data.count + chunk.count <= limit else { throw Failure.invalid }
                 data.append(chunk)
             }
-            guard crc == entry.checksum else { throw Failure.invalid }
-        } else {
-            guard size <= limit else { throw Failure.invalid }
-            data = try Data(contentsOf: url)
+            guard crc == entry.checksum, let csv = String(data: data, encoding: .utf8) else { throw Failure.invalid }
+            switch name {
+            case "ratings.csv": result.ratings = try match(csv, movies: movies)
+            case "watched.csv": result.history = try rows(csv, movies: movies, field: "Date")
+            case "diary.csv": diary = try rows(csv, movies: movies, field: "Watched Date")
+            default: result.watchlist = Set(try rows(csv, movies: movies, field: "Date").keys)
+            }
         }
-        guard let csv = String(data: data, encoding: .utf8) else { throw Failure.invalid }
-        return try match(csv, movies: movies)
+        if !diary.isEmpty { result.history = (result.history ?? [:]).merging(diary) { _, date in date } }
+        return result
     }
 
     static func normalize(_ name: String) -> String {
@@ -41,7 +63,12 @@ nonisolated enum LetterboxdImport {
     }
 
     static func match(_ csv: String, movies: [VideoItem]) throws -> [String: Double] {
-        var ratings: [String: [(year: Int, score: Double)]] = [:]
+        try rows(csv, movies: movies, field: "Rating").compactMapValues(Double.init)
+    }
+
+    static func rows(_ csv: String, movies: [VideoItem], field column: String) throws -> [String: String] {
+        var ratings: [String: [Int: String]] = [:]
+        var ambiguous = Set<String>()
         var header: [String]?
         var fields: [String] = []
         var field = ""
@@ -73,16 +100,22 @@ nonisolated enum LetterboxdImport {
             }
             let title = normalize(value("Name"))
             guard !title.isEmpty, let year = Int(value("Year")), (1870...2100).contains(year),
-                  let score = Double(value("Rating")), (0.5...5).contains(score), (score * 2).rounded() == score * 2 else { continue }
-            ratings[title, default: []].append((year, score))
+                  !value(column).isEmpty else { continue }
+            let raw = value(column)
+            if column == "Rating" {
+                guard let score = Double(raw), (0.5...5).contains(score), (score * 2).rounded() == score * 2 else { continue }
+                if ratings[title]?[year] != nil { ambiguous.insert(title) }
+            } else if !LetterboxdHistory.validDate(raw) { continue }
+            ratings[title, default: [:]][year] = max(raw, ratings[title]?[year] ?? "")
         }
-        guard !quoted, !ratings.isEmpty else { throw Failure.invalid }
-        var result: [String: Double] = [:]
+        guard !quoted, let header, header.contains(column), header.contains("Name"), header.contains("Year") else { throw Failure.invalid }
+        var result: [String: String] = [:]
         var conflicts = Set<String>()
         for movie in movies where movie.kind == .movie {
             guard let id = movie.tmdb, let year = movie.year, (1870...2200).contains(year) else { continue }
             let names = Set([movie.name, movie.originalTitle].compactMap { $0 }.map(normalize))
-            let choices = names.flatMap { ratings[$0] ?? [] }
+            guard names.isDisjoint(with: ambiguous) else { continue }
+            let choices = names.flatMap { Array((ratings[$0] ?? [:]).map { (year: $0.key, score: $0.value) }) }
             let exact = choices.filter { $0.year == year }
             let candidates = exact.isEmpty && choices.count == 1 ? choices.filter { abs(year - $0.year) == 1 } : exact
             guard candidates.count == 1, let score = candidates.first?.score else { continue }

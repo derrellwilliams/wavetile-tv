@@ -109,6 +109,30 @@ targets:
               NSIncludesSubdomains: true
               NSExceptionAllowsInsecureHTTPLoads: true
 
+  WavetileTV-iOS-UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: WavetileTV-iOS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.derrellwilliams.wavetiletv.iOS.uitests
+        TEST_TARGET_NAME: WavetileTV-iOS
+
+  WavetileTV-tvOS-UITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [UITests]
+    dependencies:
+      - target: WavetileTV-tvOS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.derrellwilliams.wavetiletv.tvOS.uitests
+        TEST_TARGET_NAME: WavetileTV-tvOS
+
 schemes:
   WavetileTV-iOS:
     build:
@@ -124,9 +148,14 @@ schemes:
         - package: WavetileTVKit/VideoPlaybackTests
         - package: WavetileTVKit/VideoDownloadsTests
         - package: WavetileTVKit/FeaturesTests
+        - WavetileTV-iOS-UITests
   WavetileTV-tvOS:
     build:
       targets:
         WavetileTV-tvOS: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - WavetileTV-tvOS-UITests

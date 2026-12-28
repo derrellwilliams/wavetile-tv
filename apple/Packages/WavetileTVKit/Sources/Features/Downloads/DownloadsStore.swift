@@ -146,6 +146,20 @@ final class DownloadsStore {
         update(item.id) { $0.subtitles = saved }
     }
 
+    func addSubtitle(_ track: SubtitleTrack, to item: VideoItem) async -> Bool {
+        guard track.isText, let version = record(item.id)?.versionID,
+              let cues = try? await api.subtitleCues(itemID: item.id, versionID: version, index: track.index),
+              !cues.isEmpty, let folder, record(item.id)?.versionID == version else { return false }
+        folder.writeCues(cues, itemID: item.id, index: track.index)
+        guard !folder.readCues(itemID: item.id, index: track.index).isEmpty else { return false }
+        update(item.id) {
+            $0.item = item
+            $0.subtitles.removeAll { $0.index == track.index }
+            $0.subtitles.append(track)
+        }
+        return true
+    }
+
     private func prefetchArtwork(_ item: VideoItem) {
         let urls = [item.poster.flatMap { api.artworkURL($0, maxPixelWidth: ArtPixels.poster) },
                     item.still.flatMap { api.artworkURL($0, maxPixelWidth: ArtPixels.still) },

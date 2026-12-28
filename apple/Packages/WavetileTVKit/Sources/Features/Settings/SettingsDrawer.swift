@@ -37,6 +37,7 @@ struct SettingsDrawer: View {
             }
 
             LetterboxdSettings()
+            CaptionPreferences()
 
             Section("Appearance") {
                 Picker(selection: $app.theme) {

@@ -20,7 +20,8 @@ struct TVLibraryView: View {
     }
 
     var body: some View {
-        let items = arrangement.apply(to: store.current(source ?? []))
+        let current = store.current(source ?? [])
+        let items = section == .movies ? store.letterboxd.arrange(current, using: arrangement) : arrangement.apply(to: current)
         ScrollView {
             VStack(alignment: .leading, spacing: theme.tv.cardGap) {
                 HStack(spacing: theme.spacing.lg) {
@@ -28,7 +29,7 @@ struct TVLibraryView: View {
                     Spacer()
                     Menu {
                         Picker("Sort", selection: $arrangement.sort) {
-                            ForEach(LibraryArrangement.Sort.allCases, id: \.self) { Text($0.title).tag($0) }
+                            ForEach(LibraryArrangement.Sort.allCases.filter { section == .movies || ![.letterboxd, .personal, .watchedDate].contains($0) }, id: \.self) { Text($0.title).tag($0) }
                         }
                     } label: {
                         Label("Sort: \(arrangement.sort.title)", glyph: .sort)
@@ -36,7 +37,7 @@ struct TVLibraryView: View {
                     .buttonStyle(.tvTinted)
                     Menu {
                         Picker("Show", selection: $arrangement.seen) {
-                            ForEach(LibraryArrangement.Seen.allCases, id: \.self) { Text($0.title).tag($0) }
+                            ForEach(LibraryArrangement.Seen.allCases.filter { section == .movies || $0 != .watchlist }, id: \.self) { Text($0.title).tag($0) }
                         }
                         Toggle("Favorites Only", isOn: $arrangement.favoritesOnly)
                     } label: {
@@ -89,6 +90,7 @@ struct TVDetailView: View {
     @Environment(\.theme) private var theme
     @Environment(LibraryStore.self) private var store
     @Environment(\.actions) private var actions
+    @State private var subtitleTools = false
     @State private var model: ItemDetailModel?
     let item: VideoItem
 
@@ -110,6 +112,7 @@ struct TVDetailView: View {
             .padding(.bottom, theme.tv.shelfGap)
         }
         .ignoresSafeArea(edges: .top)
+        .sheet(isPresented: $subtitleTools) { SubtitleTools(item: item, model: model) }
         .task {
             store.letterboxd.prioritize(item)
             if model == nil {
@@ -156,6 +159,7 @@ struct TVDetailView: View {
                     Button("Restart", glyph: .skipBack) { actions.play(item, true) }
                         .buttonStyle(.tvTinted)
                 }
+                Button("Subtitles") { subtitleTools = true }.buttonStyle(.tvTinted)
             } else if item.kind == .series, let next = model?.episodeToPlay.map(store.current) {
                 Button(playTitle(next), glyph: .play) { actions.play(next, false) }
                     .buttonStyle(.tvTinted)
@@ -409,6 +413,7 @@ struct TVSettingsView: View {
     var body: some View {
         Form {
             LetterboxdSettings()
+            CaptionPreferences()
             Section("Account") {
                 LabeledContent("Signed In As", value: session.userName)
                 LabeledContent("Server", value: session.serverName)

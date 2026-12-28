@@ -10,11 +10,12 @@ public extension LibraryClient {
         try await displayPreferences(id: id).customPrefs ?? [:]
     }
 
-    /// Replaces the custom preferences. The server overwrites the whole record on save, so the
-    /// current record is read first and only `customPrefs` changes.
-    func saveCustomPreferences(_ prefs: [String: String], id: String) async throws {
+    /// Jellyfin replaces the whole record. Merge only the keys this device changed
+    /// into a fresh read so a scores upload doesn't replay old personal data.
+    func mergeCustomPreferences(_ prefs: [String: String], id: String) async throws {
         var record = try await displayPreferences(id: id)
-        record.customPrefs = prefs
+        try Task.checkCancellation()
+        record.customPrefs = (record.customPrefs ?? [:]).merging(prefs) { _, changed in changed }
         record.client = Self.preferencesClient
         let save = Paths.updateDisplayPreferences(displayPreferencesID: id, userID: session.userID, client: Self.preferencesClient, record)
         try await client.send(save)
