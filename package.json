@@ -16,15 +16,15 @@
     "apk": "sh scripts/apk.sh"
   },
   "dependencies": {
-    "@capacitor/android": "8.6.3",
-    "@capacitor/app": "8.1.2",
-    "@capacitor/core": "8.6.3",
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/app": "^9.0.0",
+    "@capacitor/core": "^9.0.0",
     "@preact/signals": "2.11.4",
     "hls.js": "1.7.4",
     "preact": "^11.3.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "8.6.3",
+    "@capacitor/cli": "^9.0.0",
     "@jellyfin/sdk": "1.0.2",
     "@phosphor-icons/core": "2.1.1",
     "@preact/preset-vite": "2.10.6",

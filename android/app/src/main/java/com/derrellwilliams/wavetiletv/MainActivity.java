@@ -1,6 +1,7 @@
 package com.derrellwilliams.wavetiletv;
 
 import android.os.Bundle;
+import androidx.activity.EdgeToEdge;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -12,6 +13,7 @@ public class MainActivity extends BridgeActivity {
         // Plugins must be registered before the bridge starts.
         registerPlugin(WavetileTvDownloads.class);
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
         hideSystemBars();
     }
 
